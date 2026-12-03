@@ -1,6 +1,4 @@
 <?php
-require_once 'auth.php';
-require_page('add_patient');
 require_once 'config.php';
 
 $message = "";
@@ -50,28 +48,11 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                 <small class="text-white-50">ক্লিনিক, ল্যাব ও ফার্মেসি</small>
             </div>
             <div class="nav flex-column">
-                <div class="nav-group-label">ওভারভিউ</div>
-                <?php if (can_view('index')): ?><a href="index.php" class="nav-link<?= $CURRENT_PAGE === 'index' ? ' active' : '' ?>">📊 ১. ড্যাশবোর্ড</a><?php endif; ?>
-                <div class="nav-group-label">রোগী ও কেবিন</div>
-                <?php if (can_view('opd_serial')): ?><a href="opd_serial.php" class="nav-link<?= $CURRENT_PAGE === 'opd_serial' ? ' active' : '' ?>">📋 ২. আউটডোর ও সিরিয়াল</a><?php endif; ?>
-                <?php if (can_view('add_patient')): ?><a href="add_patient.php" class="nav-link<?= $CURRENT_PAGE === 'add_patient' ? ' active' : '' ?>">👤 ৩. নতুন রোগী ও বিলিং</a><?php endif; ?>
-                <?php if (can_view('cabin_admit')): ?><a href="cabin_admit.php" class="nav-link<?= $CURRENT_PAGE === 'cabin_admit' ? ' active' : '' ?>">🛏️ ৪. কেবিন ভর্তি</a><?php endif; ?>
-                <?php if (can_view('discharge')): ?><a href="discharge.php" class="nav-link<?= $CURRENT_PAGE === 'discharge' ? ' active' : '' ?>">💳 ৫. ডিসচার্জ ও বিল</a><?php endif; ?>
-                <div class="nav-group-label">ডাক্তার ও ল্যাব</div>
-                <?php if (can_view('doctor_ledger')): ?><a href="doctor_ledger.php" class="nav-link<?= $CURRENT_PAGE === 'doctor_ledger' ? ' active' : '' ?>">👨‍⚕️ ৬. ডাক্তার হিসাব</a><?php endif; ?>
-                <?php if (can_view('prescription')): ?><a href="prescription.php" class="nav-link<?= $CURRENT_PAGE === 'prescription' ? ' active' : '' ?>">📝 ৭. ই-প্রেসক্রিপশন</a><?php endif; ?>
-                <?php if (can_view('lab_reports')): ?><a href="lab.php" class="nav-link<?= $CURRENT_PAGE === 'lab_reports' ? ' active' : '' ?>">🔬 ৮. ল্যাব রিপোর্ট</a><?php endif; ?>
-                <div class="nav-group-label">ফার্মেসি</div>
-                <?php if (can_view('pharmacy_pos')): ?><a href="pharmacy_pos.php" class="nav-link<?= $CURRENT_PAGE === 'pharmacy_pos' ? ' active' : '' ?>">💊 ৯. ফার্মেসি পিওএস (POS)</a><?php endif; ?>
-                <?php if (can_view('medicines')): ?><a href="medicines.php" class="nav-link<?= $CURRENT_PAGE === 'medicines' ? ' active' : '' ?>">📦 ১০. ঔষধ স্টক ইনভেন্টরি</a><?php endif; ?>
-                <div class="nav-group-label">ম্যানেজমেন্ট</div>
-                <?php if (can_view('expenses')): ?><a href="expenses.php" class="nav-link<?= $CURRENT_PAGE === 'expenses' ? ' active' : '' ?>">💸 ১১. ব্যয় ও স্টাফ বেতন</a><?php endif; ?>
-                <?php if (can_view('reports')): ?><a href="reports.php" class="nav-link<?= $CURRENT_PAGE === 'reports' ? ' active' : '' ?>">📈 ১২. আয়-ব্যয় রিপোর্ট</a><?php endif; ?>
-                <?php if (can_view('users')): ?><a href="users.php" class="nav-link<?= $CURRENT_PAGE === 'users' ? ' active' : '' ?>">🔐 ১৩. পাসওয়ার্ড ও রোল</a><?php endif; ?>
-            </div>
-            <div class="mt-3 pt-3 border-top border-secondary">
-                <div class="text-white-50 small mb-2">👤 <?= htmlspecialchars(current_user()['full_name']) ?> (<?= htmlspecialchars(role_label(current_user()['role'])) ?>)</div>
-                <a href="logout.php" class="nav-link">🚪 লগআউট</a>
+                <a href="index.php" class="nav-link">📊 ১. মেইন ড্যাশবোর্ড</a>
+                <a href="add_patient.php" class="nav-link active">👤 ২. নতুন রোগী ও বিলিং</a>
+                <a href="pharmacy_pos.php" class="nav-link">💊 ৩. ফার্মেসি পিওএস (POS)</a>
+                <a href="medicines.php" class="nav-link">📦 ৪. ঔষধ স্টক ইনভেন্টরি</a>
+                <a href="reports.php" class="nav-link">📑 ৫. দৈনিক হিসাব রিপোর্ট</a>
             </div>
         </div>
 
@@ -83,7 +64,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
                     <h4 class="mb-0 fw-bold text-dark">👤 নতুন রোগী নিবন্ধন ও রিসেপশন বিলিং</h4>
                     <small class="text-muted">রোগীর তথ্য ও ভিজিট ফি একসাথে সংরক্ষণ করুন</small>
                 </div>
-                <a href="index.php" class="btn btn-outline-secondary btn-sm mt-2 mt-md-0">← ড্যাশবোর্ডে ফিরুন</a> <button type="button" class="btn btn-outline-secondary btn-sm mt-2 mt-md-0" onclick="openPwModal()">🔑 পাসওয়ার্ড</button>
+                <a href="index.php" class="btn btn-outline-secondary btn-sm mt-2 mt-md-0">← ড্যাশবোর্ডে ফিরুন</a>
             </div>
 
             <div class="row justify-content-center">
@@ -165,14 +146,12 @@ if ($_SERVER["REQUEST_METHOD"] == "POST") {
 
 <!-- অ্যান্ড্রয়েড মোবাইলের বটম নেভিগেশন বার -->
 <div class="mobile-nav">
-    <?php if (can_view('index')): ?><a href="index.php">📊<br>হোম</a><?php endif; ?>
-    <?php if (can_view('add_patient')): ?><a href="add_patient.php" class="active">👤<br>রোগী এন্ট্রি</a><?php endif; ?>
-    <?php if (can_view('pharmacy_pos')): ?><a href="pharmacy_pos.php">💊<br>ফার্মেসি</a><?php endif; ?>
-    <?php if (can_view('medicines')): ?><a href="medicines.php">📦<br>স্টক</a><?php endif; ?>
-    <?php if (can_view('reports')): ?><a href="reports.php">📑<br>রিপোর্ট</a><?php endif; ?>
+    <a href="index.php">📊<br>হোম</a>
+    <a href="add_patient.php" class="active">👤<br>রোগী এন্ট্রি</a>
+    <a href="pharmacy_pos.php">💊<br>ফার্মেসি</a>
+    <a href="medicines.php">📦<br>স্টক</a>
+    <a href="reports.php">📑<br>রিপোর্ট</a>
 </div>
-
-<?php require_once 'password_modal.php'; ?>
 
 </body>
 </html>
