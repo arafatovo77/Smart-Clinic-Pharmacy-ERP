@@ -1911,12 +1911,13 @@ window.__ERP_STATE__ = <?= json_encode($erp_state, JSON_UNESCAPED_UNICODE | JSON
                                             <th>Test Name</th>
                                             <th>Result / Reference</th>
                                             <th style="width: 100px;" class="text-end">Fee (৳)</th>
+                                            <th style="width: 42px;" class="no-print-zone">🗑️</th>
                                         </tr>
                                     </thead>
                                     <tbody id="lab-sheet-items-body"></tbody>
                                     <tfoot class="table-light fw-bold">
                                         <tr>
-                                            <td colspan="3" class="text-end">Net Payable:</td>
+                                            <td colspan="4" class="text-end">Net Payable:</td>
                                             <td class="text-end text-danger"><span id="lab-sheet-total">1050</span> ৳</td>
                                         </tr>
                                     </tfoot>
@@ -2154,7 +2155,7 @@ window.__ERP_STATE__ = <?= json_encode($erp_state, JSON_UNESCAPED_UNICODE | JSON
                             <div class="table-responsive" style="max-height: 195px; overflow-y: auto;">
                                 <table class="table table-sm table-hover align-middle mb-0 small">
                                     <thead>
-                                        <tr><th>ওষুধ</th><th>দাম</th><th>স্টক</th><th></th></tr>
+                                        <tr id="med-stock-head"><th>ওষুধ</th><th>দাম</th><th>স্টক</th><th></th></tr>
                                     </thead>
                                     <tbody id="med-stock-body"></tbody>
                                 </table>
@@ -5809,6 +5810,7 @@ function createLabMemo(e) {
         test: selTests.map(t => t.name).join(', '),
         result: selTests[0].defaultResult,
         fee: netFee,
+        disc: disc,
         method: payMethod,
         bedId: targetBedId,
         isDue: isDueLab,
@@ -5849,10 +5851,71 @@ function renderLabA4Sheet() {
                 <td><strong>${it.name}</strong></td>
                 <td>${it.res}</td>
                 <td class="text-end fw-bold">${it.fee} ৳</td>
+                <td class="no-print-zone"><button type="button" class="btn btn-sm btn-outline-danger py-0 px-1" onclick="deleteTestFromLabMemo('${l.id}', ${idx})" title="এই টেস্টটি মেমো থেকে মুছে দিন">🗑️</button></td>
             </tr>
         `).join('')
-        : `<tr><td>1</td><td><strong>${l.test}</strong></td><td>${l.result}</td><td class="text-end fw-bold">${l.fee} ৳</td></tr>`;
+        : `<tr><td>1</td><td><strong>${l.test}</strong></td><td>${l.result}</td><td class="text-end fw-bold">${l.fee} ৳</td><td class="no-print-zone"><button type="button" class="btn btn-sm btn-outline-danger py-0 px-1" onclick="deleteTestFromLabMemo('${l.id}', 0)" title="এই টেস্টটি মেমো থেকে মুছে দিন">🗑️</button></td></tr>`;
     document.getElementById('lab-sheet-items-body').innerHTML = rows;
+}
+
+// মেমো থেকে একটি টেস্ট মুছে ফেলা (v5.3.2 rebase): বিল আবার হিসাব হবে,
+// কেবিন-বকেয়া মেমো হলে কেবিনের labDue ও labItems লগও কমবে।
+// শেষ টেস্ট মুছলে পুরো মেমো বাতিল হবে।
+function deleteTestFromLabMemo(labId, idx) {
+    const l = labReports.find(x => x.id === labId);
+    if (!l) return;
+    if (!l.items || !l.items.length) {
+        if (!confirm(`মেমো ${labId}-টি পুরো বাতিল হবে। নিশ্চিত?`)) return;
+        removeLabMemo(labId);
+        return;
+    }
+    const removed = l.items[idx];
+    if (!removed) return;
+    if (l.items.length === 1) {
+        if (!confirm(`"${removed.name}" মুছে দিলে মেমো ${labId}-টি পুরো বাতিল হবে। নিশ্চিত?`)) return;
+        removeLabMemo(labId);
+        return;
+    }
+    if (!confirm(`"${removed.name}" টেস্টটি মেমো থেকে মুছে দেব?`)) return;
+    const oldFee = Number(l.fee) || 0;
+    l.items.splice(idx, 1);
+    const newSubtotal = l.items.reduce((s, it) => s + Number(it.fee), 0);
+    l.fee = Math.max(0, newSubtotal - (Number(l.disc) || 0));
+    l.test = l.items.map(it => it.name).join(', ');
+    l.result = l.items[0].res;
+    if (l.isDue && l.bedId) {
+        const b = beds.find(x => x.id === l.bedId);
+        if (b) {
+            b.labDue = Math.max(0, Number(b.labDue || 0) - (oldFee - l.fee));
+            if (b.labItems) {
+                const li = b.labItems.findIndex(x => x.startsWith(labId + ':'));
+                if (li >= 0) b.labItems[li] = labId + ': ' + l.items.map(it => it.name).join(', ') + ' (' + l.fee + '৳)';
+            }
+        }
+    }
+    saveState();
+    renderLabA4Sheet();
+    renderAll();
+    document.getElementById('lab-alert').innerHTML = `<div class="alert alert-info py-2 small">🗑️ <strong>${removed.name}</strong> মেমো থেকে মুছে দেওয়া হয়েছে। নতুন বিল: <strong>${l.fee} ৳</strong> (বাকি টেস্ট: ${l.items.length}টি)।</div>`;
+}
+
+function removeLabMemo(labId) {
+    const li = labReports.findIndex(x => x.id === labId);
+    if (li < 0) return;
+    const l = labReports[li];
+    if (l.isDue && l.bedId) {
+        const b = beds.find(x => x.id === l.bedId);
+        if (b) {
+            b.labDue = Math.max(0, Number(b.labDue || 0) - Number(l.fee));
+            if (b.labItems) b.labItems = b.labItems.filter(x => !x.startsWith(labId + ':'));
+        }
+    }
+    labReports.splice(li, 1);
+    currentViewedLabId = labReports.length ? labReports[labReports.length - 1].id : null;
+    saveState();
+    renderLabA4Sheet();
+    renderAll();
+    document.getElementById('lab-alert').innerHTML = `<div class="alert alert-warning py-2 small">🗑️ মেমো <strong>${labId}</strong> বাতিল করা হয়েছে (শেষ টেস্টটি মুছে দেওয়া হয়েছে)।</div>`;
 }
 
 function onTypeSearchMed(val) {
@@ -5876,6 +5939,9 @@ function renderMedicineStockTable(overrideQuery) {
     const sortedMeds = sortWithSearchTop(medicines, medFilter, m => `${m.name} ${m.generic} ${m.barcode}`);
     const body = document.getElementById('med-stock-body');
     if (!body) return;
+    const isAdmin = currentUserRole === 'admin';
+    const head = document.getElementById('med-stock-head');
+    if (head) head.innerHTML = '<th>ওষুধ</th><th>দাম</th><th>স্টক</th>' + (isAdmin ? '<th class="text-end">মোট</th>' : '') + '<th></th>';
     body.innerHTML = sortedMeds.map(m => {
         const isMatch = medFilter && (`${m.name} ${m.generic} ${m.barcode}`).toLowerCase().includes(medFilter);
         const bd = medPriceBreakdown(m);
@@ -5886,11 +5952,25 @@ function renderMedicineStockTable(overrideQuery) {
             <td><strong>${m.name}</strong><br><small class="text-muted">${m.generic}</small>${exBadge}</td>
             <td><span class="fw-bold">${(Number(m.price) || 0).toFixed(2)} ৳</span> <small class="text-muted">/পাতা</small>${bd ? `<br><small class="text-muted">${bd}</small>` : ''}</td>
             <td>${isLowStock(m) ? `<span class="soft-badge soft-red">${m.stock} ⚠️</span>` : `<span class="soft-badge soft-green">${m.stock}</span>`}</td>
-            <td class="text-end"><button class="btn btn-sm btn-outline-secondary py-0" onclick="quickAddMedById(${m.id})">+</button></td>
+            ${isAdmin ? `<td class="text-end fw-bold">${medStockValue(m).toLocaleString()} ৳</td>` : ''}
+            <td class="text-end"><button class="btn btn-sm btn-outline-secondary py-0" onclick="quickAddMedById(${m.id})">+</button>${isAdmin ? ` <button class="btn btn-sm btn-outline-danger py-0" onclick="deleteMedicine(${m.id})" title="এই ওষুধটি স্টক থেকে মুছে দিন">🗑️</button>` : ''}</td>
         </tr>
     `}).join('');
 }
 
+// এডমিন শুধু: ভুল এন্ট্রি করা ওষুধ স্টক থেকে মুছে ফেলা (v5.3.2 rebase)
+function deleteMedicine(medId) {
+    if (currentUserRole !== 'admin') return;
+    const idx = medicines.findIndex(m => Number(m.id) === Number(medId));
+    if (idx < 0) return;
+    const med = medicines[idx];
+    if (!confirm(`"${med.name}" ওষুধটি স্টক থেকে মুছে দেব?`)) return;
+    medicines.splice(idx, 1);
+    saveState();
+    renderAll();
+    const al = document.getElementById('inv-alert');
+    if (al) al.innerHTML = `<div class="alert alert-warning py-2 small">🗑️ <strong>${med.name}</strong> স্টক থেকে মুছে দেওয়া হয়েছে।</div>`;
+}
 
 // ---- v5.3: স্টক সারাংশ, সম্পূর্ণ তালিকা, অর্ডার লিস্ট, Excel/প্রিন্ট, ক্যামেরা স্ক্যান ----
 function renderInventorySummary() {
@@ -5927,7 +6007,7 @@ function renderFullStockList() {
     var list = filteredMedicines();
     if (q) list = list.filter(function (m) { return (m.name + ' ' + m.generic + ' ' + m.barcode + ' ' + medCompanyName(m)).toLowerCase().indexOf(q) !== -1; });
     var sorted = sortWithSearchTop(list, q, function (m) { return m.name + ' ' + m.generic + ' ' + m.barcode; });
-    head.innerHTML = '<tr><th>#</th><th>ওষুধ</th><th>কোম্পানি</th><th>বারকোড</th><th>পাতা/বক্স</th><th>দাম</th>' + (isAdmin ? '<th class="text-end">স্টক ভ্যালু (৳)</th>' : '') + '<th>স্টক (পাতা)</th><th>মেয়াদ</th><th>অবস্থা</th></tr>';
+    head.innerHTML = '<tr><th>#</th><th>ওষুধ</th><th>কোম্পানি</th><th>বারকোড</th><th>পাতা/বক্স</th><th>দাম</th>' + (isAdmin ? '<th class="text-end">স্টক ভ্যালু (৳)</th>' : '') + '<th>স্টক (পাতা)</th><th>মেয়াদ</th><th>অবস্থা</th>' + (isAdmin ? '<th></th>' : '') + '</tr>';
     body.innerHTML = sorted.map(function (m, i) {
         var mm = normalizeMedicine(m);
         var low = isLowStock(mm);
@@ -5949,11 +6029,12 @@ function renderFullStockList() {
             + '<td>' + (low ? '<span class="soft-badge soft-red">' + mm.stock + '</span>' : '<span class="soft-badge soft-green">' + mm.stock + '</span>') + (mm.stripsPerBox > 0 ? '<br><small class="text-muted">' + medBoxText(mm) + '</small>' : '') + '</td>'
             + '<td><small>' + (mm.expiry || '—') + '</small></td>'
             + '<td>' + status.join(' ') + '</td>'
+            + (isAdmin ? '<td class="text-end"><button type="button" class="btn btn-sm btn-outline-danger py-0" onclick="deleteMedicine(' + mm.id + ')" title="এই ওষুধটি স্টক থেকে মুছে দিন">🗑️</button></td>' : '')
             + '</tr>';
-    }).join('') || '<tr><td colspan="10" class="text-center text-muted py-3">কোনো ওষুধ পাওয়া যায়নি</td></tr>';
+    }).join('') || '<tr><td colspan="' + (isAdmin ? 11 : 10) + '" class="text-center text-muted py-3">কোনো ওষুধ পাওয়া যায়নি</td></tr>';
     var t = stockTotals(list);
     var cnt = document.getElementById('inv-full-list-count');
-    if (cnt) cnt.innerText = 'মোট ' + t.types + ' টি ওষুধ • স্টক ' + t.qty.toLocaleString() + ' পাতা • কম স্টক ' + t.low + ' টি';
+    if (cnt) cnt.innerText = 'মোট ' + t.types + ' টি ওষুধ • স্টক ' + t.qty.toLocaleString() + ' পাতা • কম স্টক ' + t.low + ' টি' + (isAdmin ? ' • মোট স্টক ভ্যালু ' + t.value.toLocaleString() + ' ৳' : '');
 }
 
 function renderOrderList() {
@@ -7505,22 +7586,40 @@ function addMedicine(e) {
     const pricePerPiece = Number(document.getElementById('m-price-per-piece').value) || 0;
     const pricePerStrip = Number(document.getElementById('m-price').value) || 0;
     const lowLimitRaw = Number(document.getElementById('m-low-limit').value);
-    medicines.push(normalizeMedicine({
-        id: Date.now(),
-        barcode: document.getElementById('m-barcode').value.trim(),
-        name: document.getElementById('m-name').value,
-        generic: document.getElementById('m-generic').value,
-        company: document.getElementById('m-company').value,
-        price: pricePerStrip,
-        stripsPerBox: stripsPerBox,
-        pricePerPiece: pricePerPiece,
-        boxTotal: (stripsPerBox > 0 && pricePerStrip > 0) ? +(stripsPerBox * pricePerStrip).toFixed(2) : 0,
-        stock: Number(document.getElementById('m-stock').value),
-        lowStockLimit: (isNaN(lowLimitRaw) ? 10 : lowLimitRaw),
-        expiry: document.getElementById('m-expiry').value
-    }));
-    saveState();
-    document.getElementById('inv-alert').innerHTML = `<div class="alert alert-success py-2 small">✓ নতুন ওষুধ স্টকে যুক্ত হয়েছে।</div>`;
+    const barcode = document.getElementById('m-barcode').value.trim();
+    const name = document.getElementById('m-name').value.trim();
+    const stockQty = Number(document.getElementById('m-stock').value) || 0;
+    const expiry = document.getElementById('m-expiry').value;
+    const existing = medicines.find(m => (barcode && String(m.barcode || '').trim() === barcode) || String(m.name || '').trim().toLowerCase() === name.toLowerCase());
+    if (existing) {
+        // একই ওষুধ আগেই আছে — নতুন রো নয়, আগের স্টকের সাথে যোগ হবে।
+        // পাতা/বক্স ও সতর্ক-সীমা আগেরটাই থাকবে; দাম ও মেয়াদ নতুনটা বসবে।
+        existing.stock = Number(existing.stock || 0) + stockQty;
+        existing.price = pricePerStrip;
+        if (expiry) existing.expiry = expiry;
+        normalizeMedicine(existing);
+        saveState();
+        renderAll();
+        document.getElementById('inv-alert').innerHTML = `<div class="alert alert-success py-2 small">✓ ${existing.name}: +${stockQty} যোগ হয়েছে (মোট: ${existing.stock})।</div>`;
+    } else {
+        medicines.push(normalizeMedicine({
+            id: Date.now(),
+            barcode: barcode,
+            name: name,
+            generic: document.getElementById('m-generic').value,
+            company: document.getElementById('m-company').value,
+            price: pricePerStrip,
+            stripsPerBox: stripsPerBox,
+            pricePerPiece: pricePerPiece,
+            boxTotal: (stripsPerBox > 0 && pricePerStrip > 0) ? +(stripsPerBox * pricePerStrip).toFixed(2) : 0,
+            stock: stockQty,
+            lowStockLimit: (isNaN(lowLimitRaw) ? 10 : lowLimitRaw),
+            expiry: expiry
+        }));
+        saveState();
+        renderAll();
+        document.getElementById('inv-alert').innerHTML = `<div class="alert alert-success py-2 small">✓ নতুন ওষুধ স্টকে যুক্ত হয়েছে।</div>`;
+    }
     e.target.reset();
     updateMedBoxTotal();
 }
