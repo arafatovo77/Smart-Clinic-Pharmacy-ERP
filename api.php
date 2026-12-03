@@ -30,6 +30,18 @@ if ($action === 'save') {
     $body = json_decode($raw, true);
     if (!is_array($body)) respond(["status" => "error", "message" => "Invalid JSON"], 400);
 
+    // রিসেট প্রজন্ম (generation) যাচাই: সার্ভারে gen থাকলে শুধু সেই gen-এর সেভই চলবে।
+    // পুরনো ট্যাব/ডিভাইসের বাসি সেভ (পুরনো gen বা gen ছাড়া) ফিরিয়ে দেওয়া হয়,
+    // যাতে রিসেট করা ডেটা আর ফিরে না আসে।
+    $storedGen = null;
+    $grow = $pdo->query("SELECT state_value FROM app_state WHERE state_key = 'erp_reset_gen'")->fetch();
+    if ($grow) $storedGen = (string)$grow['state_value'];
+    $clientGen = isset($body['erp_reset_gen']) ? (string)$body['erp_reset_gen'] : null;
+    unset($body['erp_reset_gen']);
+    if ($storedGen !== null && $storedGen !== '' && ($clientGen === null || !hash_equals($storedGen, $clientGen))) {
+        respond(["status" => "error", "message" => "stale", "code" => "stale_gen"], 409);
+    }
+
     $stmt = $pdo->prepare("INSERT INTO app_state (state_key, state_value) VALUES (?, ?)
                            ON DUPLICATE KEY UPDATE state_value = VALUES(state_value)");
     $saved = 0;
@@ -66,7 +78,12 @@ if ($action === 'reset') {
     if (!$ok) respond(["status" => "error", "message" => "পাসওয়ার্ড সঠিক নয়"], 403);
     // পাসওয়ার্ডের key টা রেখে বাকি সব ডাটা মোছা
     $pdo->exec("DELETE FROM app_state WHERE state_key <> 'erp_v16_role_passwords'");
-    respond(["status" => "success"]);
+    // নতুন প্রজন্ম: এরপর থেকে শুধু এই gen-এর সেভই চলবে; পুরনো ট্যাবের বাসি সেভ ফিরিয়ে দেওয়া হবে।
+    $gen = bin2hex(random_bytes(8));
+    $gstmt = $pdo->prepare("INSERT INTO app_state (state_key, state_value) VALUES ('erp_reset_gen', ?)
+                            ON DUPLICATE KEY UPDATE state_value = VALUES(state_value)");
+    $gstmt->execute([$gen]);
+    respond(["status" => "success", "gen" => $gen]);
 }
 
 respond(["status" => "error", "message" => "Unknown action"], 400);

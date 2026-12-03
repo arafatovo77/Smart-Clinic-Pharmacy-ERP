@@ -54,6 +54,8 @@ window.__ERP_STATE__ = <?= json_encode($erp_state, JSON_UNESCAPED_UNICODE | JSON
     }
 
     var server = window.__ERP_STATE__ || {};
+    // রিসেট প্রজন্ম (generation): সার্ভারে reset হলে নতুন gen আসে; পুরনো gen-এর সেভ সার্ভার ফিরিয়ে দেয়।
+    window.__erpGen = (server && typeof server.erp_reset_gen === 'string') ? server.erp_reset_gen : null;
     // ১. সার্ভারের ডেটা দিয়ে ব্রাউজারের ডেটা মিলিয়ে নেওয়া (সার্ভারই আসল)
     // সার্ভারে থাকা key গুলো লোকাল ডেটার ওপর বসে (খালি [] হলেও — অন্য ডিভাইসে মোছা ডেটা এভাবেই ছড়ায়);
     // সার্ভারে নেই এমন লোকাল key মুছবেন না — সার্ভার খালি থাকলে (নতুন DB) লোকাল ডেটা হারিয়ে যেত।
@@ -78,7 +80,10 @@ window.__ERP_STATE__ = <?= json_encode($erp_state, JSON_UNESCAPED_UNICODE | JSON
         var keys = Object.keys(pending);
         if (!keys.length) return;
         var sent = pending; pending = {};
-        var body = JSON.stringify(sent);
+        var payload = {};
+        Object.keys(sent).forEach(function (k) { payload[k] = sent[k]; });
+        if (window.__erpGen) payload.erp_reset_gen = window.__erpGen;
+        var body = JSON.stringify(payload);
         if (useBeacon === true && navigator.sendBeacon) {
             navigator.sendBeacon('api.php?action=save', new Blob([body], { type: 'application/json' }));
             return;
@@ -86,8 +91,15 @@ window.__ERP_STATE__ = <?= json_encode($erp_state, JSON_UNESCAPED_UNICODE | JSON
         fetch('api.php?action=save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body, keepalive: body.length < 60000 })
             .then(function (r) { return r.json(); })
             .then(function (j) {
-                if (j.status !== 'success') throw new Error(j.message || 'save failed');
-                badge('', '#059669');
+                if (j.status === 'success') { badge('', '#059669'); return; }
+                if (j.code === 'stale_gen') {
+                    // এই ট্যাবের ডেটা পুরনো — অন্য ট্যাবে/ডিভাইসে All Reset হয়েছে।
+                    // বাসি ডেটা আর সার্ভারে পাঠাবেন না; সার্ভারের নতুন (খালি) ডেটা লোড করুন।
+                    badge('⚠️ অন্য ডিভাইসে ডাটা রিসেট হয়েছে — নতুন ডাটা লোড হচ্ছে...', '#d97706');
+                    if (window.erpLoadFromServer) window.erpLoadFromServer();
+                    return;
+                }
+                throw new Error(j.message || 'save failed');
             })
             .catch(function () {
                 Object.keys(sent).forEach(function (k) { if (!(k in pending)) pending[k] = sent[k]; });
@@ -100,6 +112,8 @@ window.__ERP_STATE__ = <?= json_encode($erp_state, JSON_UNESCAPED_UNICODE | JSON
     window.addEventListener('pagehide', function () { flush(true); });
     document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') flush(true); });
     window.erpFlushNow = flush;
+    // All Reset-এর আগে ডাকা হয়: বাকি থাকা (বাসি) সেভ বাতিল করে, যাতে রিসেটের পর পুরনো ডেটা আর সার্ভারে না যায়।
+    window.__erpCancelPending = function () { pending = {}; clearTimeout(timer); clearTimeout(retryTimer); };
 })();
 </script>
 
@@ -2584,8 +2598,8 @@ window.__ERP_STATE__ = <?= json_encode($erp_state, JSON_UNESCAPED_UNICODE | JSON
                                 </table>
                             </div>
                                 <div class="mt-3 pt-3 border-top">
-                                    <button type="button" class="btn btn-outline-danger btn-sm fw-bold w-100" onclick="clearDemoData()">🗑️ ডেমো ডাটা মুছুন</button>
-                                    <small class="text-muted d-block mt-1">সব রোগী, বিল, ল্যাব, ফার্মেসি ও খরচের ডেমো ডাটা মুছে যাবে। পাসওয়ার্ড ও ক্লিনিকের নাম ঠিক থাকবে।</small>
+                                    <button type="button" class="btn btn-outline-danger btn-sm fw-bold w-100" onclick="clearAllData()">🗑️ সব ডাটা রিসেট (All Reset)</button>
+                                    <small class="text-muted d-block mt-1">সব রোগী, ডিসচার্জ বিল, ডাক্তার হিসাব, ল্যাব রিপোর্ট, ওষুধ স্টক, ফার্মেসি বিক্রি, খরচ ও বেতনের ডাটা মুছে যাবে। পাসওয়ার্ড, ক্লিনিকের নাম, ল্যাব টেস্টের তালিকা ও কেবিনের তালিকা ঠিক থাকবে।</small>
                                 </div>
                         </div>
                     </div>
@@ -3511,42 +3525,103 @@ function verifyAndSwitchRole(e) {
     }
 })();
 // ---- ডেমো ডাটা মুছে ফেলা (পাসওয়ার্ড ও ক্লিনিকের নাম ঠিক থাকবে) ----
-async function clearDemoData() {
-    if (!confirm('⚠️ সব ডেমো ডাটা মুছে যাবে — রোগী, ডিসচার্জ বিল, ডাক্তার হিসাব, ল্যাব রিপোর্ট, ওষুধ স্টক, ফার্মেসি বিক্রি, খরচ ও বেতনসহ সবকিছু।\n\nপাসওয়ার্ড ও ক্লিনিকের নাম ঠিক থাকবে।\n\nচালিয়ে যাবেন?')) return;
-    var pin = prompt('ডেমো ডাটা মুছতে অ্যাডমিন পাসওয়ার্ড দিন:');
+// All Reset-এ মোছা হবে এমন ১০টি লেনদেনের তালিকা (সার্ভারের key)। পাসওয়ার্ড, ক্লিনিকের নাম,
+// ল্যাব টেস্টের তালিকা (erp_v15_lab_catalog) ও কেবিনের তালিকা (erp_v15_beds) কখনোই এর মধ্যে নেই।
+var ERP_RESET_KEYS = ['erp_v15_patients', 'erp_v15_discharged', 'erp_v15_doc_payouts', 'erp_v15_labs', 'erp_v15_medicines', 'erp_v15_pharmacy_sales', 'erp_v15_rx_meds', 'erp_v16_doctors', 'erp_v16_staff_salaries', 'erp_v16_other_expenses'];
+var ERP_RESET_LABELS = { erp_v15_patients: 'রোগী', erp_v15_discharged: 'ডিসচার্জ বিল', erp_v15_doc_payouts: 'ডাক্তার হিসাব', erp_v15_labs: 'ল্যাব রিপোর্ট', erp_v15_medicines: 'ওষুধ স্টক', erp_v15_pharmacy_sales: 'ফার্মেসি বিক্রি', erp_v15_rx_meds: 'প্রেসক্রিপশনের ওষুধ', erp_v16_doctors: 'ডাক্তার', erp_v16_staff_salaries: 'স্টাফ বেতন', erp_v16_other_expenses: 'খরচ' };
+
+// সার্ভারে ওই key গুলো আসলেই খালি [] কি না যাচাই করে; খালি নয় এমন key-এর তালিকা ফেরত দেয়।
+async function erpVerifyEmptyState(keys, fetchImpl) {
+    fetchImpl = fetchImpl || window.fetch;
+    var r = await fetchImpl('api.php?action=load', { cache: 'no-store' });
+    var j = await r.json();
+    if (!j || j.status !== 'success' || !j.state) return keys.slice();
+    var bad = [];
+    keys.forEach(function (k) {
+        var raw = j.state[k];
+        if (raw === undefined) { bad.push(k); return; } // সার্ভারে row-ই নেই = খালি সেভ হয়নি
+        var v;
+        try { v = JSON.parse(raw); } catch (e) { bad.push(k); return; }
+        if (!Array.isArray(v) || v.length) bad.push(k);
+    });
+    return bad;
+}
+
+// যাচাই + একবার মেরামত: খালি নয় এমন key-তে আবার [] পাঠিয়ে আবার যাচাই করে।
+async function erpVerifyAndRepairEmpty(keys, fetchImpl, gen) {
+    var bad = await erpVerifyEmptyState(keys, fetchImpl);
+    if (bad.length) {
+        var retry = {};
+        bad.forEach(function (k) { retry[k] = '[]'; });
+        if (gen) retry.erp_reset_gen = gen;
+        await fetchImpl('api.php?action=save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(retry) });
+        bad = await erpVerifyEmptyState(keys, fetchImpl);
+    }
+    return bad;
+}
+
+async function clearAllData() {
+    if (!confirm('⚠️ সব ডাটা রিসেট হবে — রোগী, ডিসচার্জ বিল, ডাক্তার হিসাব, ল্যাব রিপোর্ট, ওষুধ স্টক, ফার্মেসি বিক্রি, খরচ ও বেতনসহ সবকিছু মুছে যাবে।\n\nপাসওয়ার্ড, ক্লিনিকের নাম, ল্যাব টেস্টের তালিকা ও কেবিনের তালিকা ঠিক থাকবে।\n\nচালিয়ে যাবেন?')) return;
+    var pin = prompt('সব ডাটা রিসেট করতে অ্যাডমিন পাসওয়ার্ড দিন:');
     if (pin === null || pin === '') return;
     var al = document.getElementById('password-save-alert');
     function showMsg(html) { if (al) al.innerHTML = html; }
     try {
+        // ০. বাকি থাকা বাসি সেভ বাতিল করা — রিসেটের পর পুরনো ডেটা আর সার্ভারে না যায়
+        if (window.__erpCancelPending) window.__erpCancelPending();
+        // ০ক. সার্ভারের বর্তমান প্রজন্ম (gen) জেনে নেওয়া — পুরনো ট্যাব হলে step-১-এর সেভ যাতে ফিরিয়ে না দেওয়া হয়
+        try {
+            var lr = await fetch('api.php?action=load', { cache: 'no-store' });
+            var lj = await lr.json();
+            if (lj && lj.status === 'success' && lj.state && typeof lj.state.erp_reset_gen === 'string') window.__erpGen = lj.state.erp_reset_gen;
+        } catch (e) {}
         // ১. সার্ভারে বর্তমান অ্যাডমিন PIN (hash) পৌঁছে দেওয়া — reset যাচাইয়ের জন্য লাগবে
-        var r1 = await fetch('api.php?action=save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ erp_v16_role_passwords: JSON.stringify(rolePasswords) }) });
+        var pwBody = { erp_v16_role_passwords: JSON.stringify(rolePasswords) };
+        if (window.__erpGen) pwBody.erp_reset_gen = window.__erpGen;
+        var r1 = await fetch('api.php?action=save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pwBody) });
         var j1 = await r1.json();
         if (!j1 || j1.status !== 'success') throw new Error('sync-failed');
-        // ২. সার্ভারের সব ডাটা মোছা (অ্যাডমিন PIN যাচাইসহ)
+        // ২. সার্ভারের সব ডাটা মোছা (অ্যাডমিন PIN যাচাইসহ) — নতুন প্রজন্ম (gen) ফেরত আসে
         var r2 = await fetch('api.php?action=reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: pin }) });
         var j2 = await r2.json();
         if (!j2 || j2.status !== 'success') {
             showMsg('<div class="alert alert-danger py-2 small">✕ অ্যাডমিন পাসওয়ার্ড সঠিক নয় — কোনো ডাটা মোছা হয়নি।</div>');
             return;
         }
+        if (j2.gen) window.__erpGen = j2.gen;
+        // ২ক. অন্য ট্যাব/ডিভাইসকে জানানো — ওই ট্যাবগুলো নিজের পুরনো ডেটা মুছে রিলোড হবে
+        var resetAt = String(Date.now());
+        try { localStorage.setItem('erp_reset_at', resetAt); } catch (e) {}
         // ৩. লোকাল ডাটা খালি করা — key মুছলে ডেমো ডাটা আবার ফিরে আসে, তাই খালি [] বসানো হচ্ছে
         patients = []; dischargedHistory = []; doctorPayouts = [];
         labReports = []; medicines = []; pharmacySales = []; rxSerialMedicines = [];
         doctors = []; staffMembers = []; otherExpenses = [];
         saveState();
-        // ৪. সার্ভারে খালি ডাটা স্পষ্ট করে সেভ করা, তারপর রিলোড
+        // ৪. সার্ভারে খালি ডাটা স্পষ্ট করে সেভ করা
         var emptyState = {
             erp_v15_patients: '[]', erp_v15_discharged: '[]', erp_v15_doc_payouts: '[]',
             erp_v15_labs: '[]', erp_v15_medicines: '[]', erp_v15_pharmacy_sales: '[]',
             erp_v15_rx_meds: '[]', erp_v16_doctors: '[]',
-            erp_v16_staff_salaries: '[]', erp_v16_other_expenses: '[]'
+            erp_v16_staff_salaries: '[]', erp_v16_other_expenses: '[]',
+            erp_reset_at: resetAt
         };
+        if (window.__erpGen) emptyState.erp_reset_gen = window.__erpGen;
         await fetch('api.php?action=save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(emptyState) });
-        location.reload();
+        // ৫. যাচাই: সার্ভারে আসলেই সব খালি কি না; না হলে একবার আবার চেষ্টা, তাও না হলে রিলোড নয়
+        var bad = await erpVerifyAndRepairEmpty(ERP_RESET_KEYS, window.fetch, window.__erpGen || null);
+        if (bad.length) {
+            var names = bad.map(function (k) { return ERP_RESET_LABELS[k] || k; }).join(', ');
+            showMsg('<div class="alert alert-danger py-2 small">✕ এই ডাটাগুলো মোছা যায়নি: <strong>' + names + '</strong> — ইন্টারনেট চেক করে আবার চেষ্টা করুন। কোনো রিলোড হয়নি, আপনার ডাটা যেমন আছে তেমনই আছে।</div>');
+            return;
+        }
+        showMsg('<div class="alert alert-success py-2 small">✓ সব ডাটা রিসেট হয়েছে — সব তালিকা খালি যাচাই করা হয়েছে।</div>');
+        setTimeout(function () { location.reload(); }, 700);
     } catch (e) {
         showMsg('<div class="alert alert-danger py-2 small">✕ সার্ভারের সাথে যোগাযোগ হয়নি — ইন্টারনেট চেক করে আবার চেষ্টা করুন। কোনো ডাটা মোছা হয়নি।</div>');
     }
 }
+function clearDemoData() { return clearAllData(); }
+
 function updateDepartmentPassword(roleKey, newPass) {
     const clean = (newPass || '').trim();
     if (!clean) return;
@@ -5781,6 +5856,7 @@ function addMedicine(e) {
 // ---- সার্ভার থেকে নতুন ডেটা টানা (অন্য ডিভাইসে করা পরিবর্তন এই ডিভাইসে আসবে) ----
 function erpApplyServerState(state) {
     if (!state || typeof state !== 'object') return false;
+    if (typeof state.erp_reset_gen === 'string') window.__erpGen = state.erp_reset_gen;
     var keys = Object.keys(state);
     if (!keys.length) return false; // সার্ভার খালি — লোকাল ডেটা যেমন আছে তেমনই থাকবে
     var applied = false;
@@ -5838,6 +5914,18 @@ function erpMaybeShowGate() {
 erpMaybeShowGate();
 renderAll();
 erpLoadFromServer();
+// অন্য ট্যাবে/ডিভাইসে All Reset হলে এই ট্যাবটিও নিজের পুরনো ডেটা মুছে রিলোড হবে,
+// যাতে বাসি ডেটা আর সার্ভারে ফিরে না যায়।
+window.addEventListener('storage', function (e) {
+    if (!e || e.key !== 'erp_reset_at' || !e.newValue) return;
+    if (window.__erpLastResetAt === e.newValue) return;
+    window.__erpLastResetAt = e.newValue;
+    patients = []; dischargedHistory = []; doctorPayouts = [];
+    labReports = []; medicines = []; pharmacySales = []; rxSerialMedicines = [];
+    doctors = []; staffMembers = []; otherExpenses = [];
+    try { saveState(); } catch (err) {}
+    location.reload();
+});
 </script>
 </body>
 </html>
