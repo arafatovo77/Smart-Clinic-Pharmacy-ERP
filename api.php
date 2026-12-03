@@ -6,8 +6,8 @@ $action = $_GET['action'] ?? 'summary';
 
 if ($action == 'summary') {
     $patients = $pdo->query("SELECT COUNT(*) FROM patients")->fetchColumn();
-    $today_clinic = $pdo->query("SELECT COALESCE(SUM(paid_amount), 0) FROM billings WHERE DATE(created_at) = date('now')")->fetchColumn();
-    $today_pharmacy = $pdo->query("SELECT COALESCE(SUM(paid_amount), 0) FROM pharmacy_sales WHERE DATE(created_at) = date('now')")->fetchColumn();
+    $today_clinic = $pdo->query("SELECT COALESCE(SUM(paid_amount), 0) FROM billings WHERE DATE(created_at) = CURDATE()")->fetchColumn();
+    $today_pharmacy = $pdo->query("SELECT COALESCE(SUM(paid_amount), 0) FROM pharmacy_sales WHERE DATE(created_at) = CURDATE()")->fetchColumn();
     $low_stock = $pdo->query("SELECT COUNT(*) FROM medicines WHERE stock_quantity < 10")->fetchColumn();
 
     echo json_encode([
