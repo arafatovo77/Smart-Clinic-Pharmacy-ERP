@@ -55,10 +55,8 @@ window.__ERP_STATE__ = <?= json_encode($erp_state, JSON_UNESCAPED_UNICODE | JSON
 
     var server = window.__ERP_STATE__ || {};
     // ১. সার্ভারের ডেটা দিয়ে ব্রাউজারের ডেটা মিলিয়ে নেওয়া (সার্ভারই আসল)
-    for (var i = ls.length - 1; i >= 0; i--) {
-        var k = ls.key(i);
-        if (k && k.indexOf('erp_') === 0 && !Object.prototype.hasOwnProperty.call(server, k)) ls.removeItem(k);
-    }
+    // সার্ভারে থাকা key গুলো লোকাল ডেটার ওপর বসে (খালি [] হলেও — অন্য ডিভাইসে মোছা ডেটা এভাবেই ছড়ায়);
+    // সার্ভারে নেই এমন লোকাল key মুছবেন না — সার্ভার খালি থাকলে (নতুন DB) লোকাল ডেটা হারিয়ে যেত।
     Object.keys(server).forEach(function (k) { ls.setItem(k, server[k]); });
 
     // ২. কিছু সেভ হলে সার্ভারে পাঠানো
@@ -637,6 +635,7 @@ window.__ERP_STATE__ = <?= json_encode($erp_state, JSON_UNESCAPED_UNICODE | JSON
             .mobile-nav a { text-decoration: none; color: #64748b; font-size: 11px; text-align: center; font-weight: 600; cursor: pointer; }
             .mobile-nav a.active { color: var(--primary); }
         }
+                body.erp-locked>.container-fluid, body.erp-locked>.mobile-nav { visibility: hidden !important; }
     </style>
 </head>
 <body>
@@ -2584,6 +2583,10 @@ window.__ERP_STATE__ = <?= json_encode($erp_state, JSON_UNESCAPED_UNICODE | JSON
                                     <tbody id="dept-passwords-body"></tbody>
                                 </table>
                             </div>
+                                <div class="mt-3 pt-3 border-top">
+                                    <button type="button" class="btn btn-outline-danger btn-sm fw-bold w-100" onclick="clearDemoData()">🗑️ ডেমো ডাটা মুছুন</button>
+                                    <small class="text-muted d-block mt-1">সব রোগী, বিল, ল্যাব, ফার্মেসি ও খরচের ডেমো ডাটা মুছে যাবে। পাসওয়ার্ড ও ক্লিনিকের নাম ঠিক থাকবে।</small>
+                                </div>
                         </div>
                     </div>
 
@@ -2841,13 +2844,12 @@ window.__ERP_STATE__ = <?= json_encode($erp_state, JSON_UNESCAPED_UNICODE | JSON
 
             <div class="mb-3" id="modal-doctor-select-box" style="display: none;">
                 <label class="form-label small fw-bold">ডাক্তার নির্বাচন</label>
-                <select id="modal-doctor-user" class="form-select fw-semibold" onchange="updateLoginHintText()"></select>
+                <select id="modal-doctor-user" class="form-select fw-semibold"></select>
             </div>
 
             <div class="mb-3">
                 <label class="form-label small fw-bold">পাসওয়ার্ড দিন *</label>
                 <input type="password" id="modal-role-password" class="form-control form-control-lg fw-bold text-center" placeholder="••••" required>
-                <small class="text-muted d-block mt-1" id="modal-password-hint"></small>
             </div>
 
             <button type="submit" class="btn btn-primary w-100 py-2">✓ প্রবেশ করুন</button>
@@ -3333,6 +3335,59 @@ function setLanguage(lang) {
     renderAll();
 }
 
+// ---- পাসওয়ার্ড নিরাপত্তা: PIN প্লেইন টেক্সটে নয়, SHA-256 hash হিসেবে রাখা হয় ----
+function erpSha256(ascii) {
+    function rr(v, a) { return (v >>> a) | (v << (32 - a)); }
+    var maxWord = Math.pow(2, 32), i, j, result = '';
+    var words = [], asciiBitLength = ascii.length * 8;
+    var hash = erpSha256.h = erpSha256.h || [], k = erpSha256.k = erpSha256.k || [];
+    var primeCounter = k.length, isComposite = {};
+    for (var candidate = 2; primeCounter < 64; candidate++) {
+        if (!isComposite[candidate]) {
+            for (i = 0; i < 313; i += candidate) isComposite[i] = candidate;
+            hash[primeCounter] = (Math.pow(candidate, .5) * maxWord) | 0;
+            k[primeCounter++] = (Math.pow(candidate, 1 / 3) * maxWord) | 0;
+        }
+    }
+    ascii += '\x80';
+    while (ascii.length % 64 - 56) ascii += '\x00';
+    for (i = 0; i < ascii.length; i++) {
+        j = ascii.charCodeAt(i);
+        if (j >> 8) return '';
+        words[i >> 2] |= j << ((3 - i) % 4) * 8;
+    }
+    words[words.length] = ((asciiBitLength / maxWord) | 0);
+    words[words.length] = (asciiBitLength);
+    for (j = 0; j < words.length;) {
+        var w = words.slice(j, j += 16), oldHash = hash;
+        hash = hash.slice(0, 8);
+        for (i = 0; i < 64; i++) {
+            var w15 = w[i - 15], w2 = w[i - 2];
+            var a = hash[0], e = hash[4];
+            var temp1 = hash[7]
+                + (rr(e, 6) ^ rr(e, 11) ^ rr(e, 25))
+                + ((e & hash[5]) ^ ((~e) & hash[6]))
+                + k[i]
+                + (w[i] = (i < 16) ? w[i] : (w[i - 16] + (rr(w15, 7) ^ rr(w15, 18) ^ (w15 >>> 3)) + w[i - 7] + (rr(w2, 17) ^ rr(w2, 19) ^ (w2 >>> 10))) | 0);
+            var temp2 = (rr(a, 2) ^ rr(a, 13) ^ rr(a, 22)) + ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
+            hash = [(temp1 + temp2) | 0].concat(hash);
+            hash[4] = (hash[4] + temp1) | 0;
+        }
+        for (i = 0; i < 8; i++) hash[i] = (hash[i] + oldHash[i]) | 0;
+    }
+    for (i = 0; i < 8; i++) for (j = 3; j + 1; j--) {
+        var b = (hash[i] >> (j * 8)) & 255;
+        result += ((b < 16) ? 0 : '') + b.toString(16);
+    }
+    return result;
+}
+function erpIsHash(v) { return typeof v === 'string' && /^[0-9a-f]{64}$/.test(v); }
+function erpHashPin(pin) { return erpSha256(unescape(encodeURIComponent(String(pin)))); }
+function erpCheckPin(typed, stored) {
+    if (!stored) return false;
+    if (erpIsHash(stored)) return erpHashPin(typed) === stored;
+    return String(typed) === String(stored); // পুরনো প্লেইন PIN (মাইগ্রেশনের আগ পর্যন্ত)
+}
 let rolePasswords = JSON.parse(localStorage.getItem('erp_v16_role_passwords')) || {
     admin: '1234',
     doctor: '2222',
@@ -3383,25 +3438,12 @@ function onModalRoleSelectChange(roleVal) {
     } else {
         docBox.style.display = 'none';
     }
-    updateLoginHintText();
 }
 
-function updateLoginHintText() {
-    const roleVal = document.getElementById('modal-role-select')?.value || 'admin';
-    const hintEl = document.getElementById('modal-password-hint');
-    if (!hintEl) return;
-    if (roleVal === 'doctor') {
-        const docVal = document.getElementById('modal-doctor-user')?.value;
-        if (docVal && docVal !== 'MASTER') {
-            const d = doctors.find(x => String(x.id) === String(docVal));
-            hintEl.innerText = `ডেমো পিন: ${d ? (d.password || '2222') : '2222'} (অথবা ${rolePasswords.doctor})`;
-            return;
-        }
-    }
-    hintEl.innerText = `ডেমো পিন: ${rolePasswords[roleVal] || '1234'}`;
-}
+
 
 function cancelRoleLogin() {
+    if (window.__ERP_GATE__) return; // প্রথমবারের লক — পাসওয়ার্ড ছাড়া বন্ধ করা যাবে না
     document.getElementById('role-login-modal').style.display = 'none';
     const topSel = document.getElementById('user-role-select');
     if (topSel) topSel.value = currentUserRole;
@@ -3420,14 +3462,14 @@ function verifyAndSwitchRole(e) {
         const docIdVal = document.getElementById('modal-doctor-user')?.value;
         if (docIdVal && docIdVal !== 'MASTER') {
             docObj = doctors.find(x => String(x.id) === String(docIdVal));
-            if (docObj && (typedPass === (docObj.password || '2222') || typedPass === rolePasswords.doctor || typedPass === rolePasswords.admin)) {
+            if (docObj && (erpCheckPin(typedPass, docObj.password || '2222') || erpCheckPin(typedPass, rolePasswords.doctor) || erpCheckPin(typedPass, rolePasswords.admin))) {
                 isValid = true;
             }
-        } else if (typedPass === rolePasswords.doctor || typedPass === rolePasswords.admin) {
+        } else if (erpCheckPin(typedPass, rolePasswords.doctor) || erpCheckPin(typedPass, rolePasswords.admin)) {
             isValid = true;
         }
     } else {
-        if (typedPass === rolePasswords[roleVal] || typedPass === rolePasswords.admin) {
+        if (erpCheckPin(typedPass, rolePasswords[roleVal]) || erpCheckPin(typedPass, rolePasswords.admin)) {
             isValid = true;
         }
     }
@@ -3439,6 +3481,7 @@ function verifyAndSwitchRole(e) {
 
     activeLoggedInDoctorName = docObj ? docObj.name : '';
     document.getElementById('role-login-modal').style.display = 'none';
+    if (window.__ERP_GATE__) { window.__ERP_GATE__ = false; try { sessionStorage.setItem('erp_session_unlocked', '1'); } catch (e) {} document.body.classList.remove('erp-locked'); }
     document.getElementById('user-role-select').value = roleVal;
     changeUserRole(roleVal);
 
@@ -3450,10 +3493,64 @@ function verifyAndSwitchRole(e) {
     }
 }
 
+// ---- পুরনো প্লেইন PIN একবার hash করে নেওয়া (মাইগ্রেশন) ----
+(function erpMigratePins() {
+    var changed = false;
+    ['admin', 'doctor', 'reception', 'pharmacy', 'lab'].forEach(function (r) {
+        var v = rolePasswords[r];
+        if (v && !erpIsHash(v)) { rolePasswords[r] = erpHashPin(v); changed = true; }
+    });
+    doctors.forEach(function (d) {
+        if (d.password && !erpIsHash(d.password)) { d.password = erpHashPin(d.password); changed = true; }
+    });
+    if (changed) {
+        try {
+            localStorage.setItem('erp_v16_role_passwords', JSON.stringify(rolePasswords));
+            localStorage.setItem('erp_v16_doctors', JSON.stringify(doctors));
+        } catch (e) { /* storage বন্ধ থাকলে পরের বার আবার চেষ্টা হবে */ }
+    }
+})();
+// ---- ডেমো ডাটা মুছে ফেলা (পাসওয়ার্ড ও ক্লিনিকের নাম ঠিক থাকবে) ----
+async function clearDemoData() {
+    if (!confirm('⚠️ সব ডেমো ডাটা মুছে যাবে — রোগী, ডিসচার্জ বিল, ডাক্তার হিসাব, ল্যাব রিপোর্ট, ওষুধ স্টক, ফার্মেসি বিক্রি, খরচ ও বেতনসহ সবকিছু।\n\nপাসওয়ার্ড ও ক্লিনিকের নাম ঠিক থাকবে।\n\nচালিয়ে যাবেন?')) return;
+    var pin = prompt('ডেমো ডাটা মুছতে অ্যাডমিন পাসওয়ার্ড দিন:');
+    if (pin === null || pin === '') return;
+    var al = document.getElementById('password-save-alert');
+    function showMsg(html) { if (al) al.innerHTML = html; }
+    try {
+        // ১. সার্ভারে বর্তমান অ্যাডমিন PIN (hash) পৌঁছে দেওয়া — reset যাচাইয়ের জন্য লাগবে
+        var r1 = await fetch('api.php?action=save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ erp_v16_role_passwords: JSON.stringify(rolePasswords) }) });
+        var j1 = await r1.json();
+        if (!j1 || j1.status !== 'success') throw new Error('sync-failed');
+        // ২. সার্ভারের সব ডাটা মোছা (অ্যাডমিন PIN যাচাইসহ)
+        var r2 = await fetch('api.php?action=reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: pin }) });
+        var j2 = await r2.json();
+        if (!j2 || j2.status !== 'success') {
+            showMsg('<div class="alert alert-danger py-2 small">✕ অ্যাডমিন পাসওয়ার্ড সঠিক নয় — কোনো ডাটা মোছা হয়নি।</div>');
+            return;
+        }
+        // ৩. লোকাল ডাটা খালি করা — key মুছলে ডেমো ডাটা আবার ফিরে আসে, তাই খালি [] বসানো হচ্ছে
+        patients = []; dischargedHistory = []; doctorPayouts = [];
+        labReports = []; medicines = []; pharmacySales = []; rxSerialMedicines = [];
+        doctors = []; staffMembers = []; otherExpenses = [];
+        saveState();
+        // ৪. সার্ভারে খালি ডাটা স্পষ্ট করে সেভ করা, তারপর রিলোড
+        var emptyState = {
+            erp_v15_patients: '[]', erp_v15_discharged: '[]', erp_v15_doc_payouts: '[]',
+            erp_v15_labs: '[]', erp_v15_medicines: '[]', erp_v15_pharmacy_sales: '[]',
+            erp_v15_rx_meds: '[]', erp_v16_doctors: '[]',
+            erp_v16_staff_salaries: '[]', erp_v16_other_expenses: '[]'
+        };
+        await fetch('api.php?action=save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(emptyState) });
+        location.reload();
+    } catch (e) {
+        showMsg('<div class="alert alert-danger py-2 small">✕ সার্ভারের সাথে যোগাযোগ হয়নি — ইন্টারনেট চেক করে আবার চেষ্টা করুন। কোনো ডাটা মোছা হয়নি।</div>');
+    }
+}
 function updateDepartmentPassword(roleKey, newPass) {
     const clean = (newPass || '').trim();
     if (!clean) return;
-    rolePasswords[roleKey] = clean;
+    rolePasswords[roleKey] = erpHashPin(clean);
     localStorage.setItem('erp_v16_role_passwords', JSON.stringify(rolePasswords));
     saveState();
     const al = document.getElementById('password-save-alert');
@@ -3464,7 +3561,7 @@ function updateIndividualDoctorPassword(docId, newPass) {
     const clean = (newPass || '').trim();
     const doc = doctors.find(d => d.id === docId);
     if (!doc || !clean) return;
-    doc.password = clean;
+    doc.password = erpHashPin(clean);
     saveState();
     const al = document.getElementById('password-save-alert');
     if (al) al.innerHTML = `<div class="alert alert-success py-2 small">✓ <strong>${doc.name}</strong>-এর পাসওয়ার্ড আপডেট হয়েছে।</div>`;
@@ -3485,7 +3582,7 @@ function renderPasswordControlPanel() {
                 <td><strong>${d.title}</strong></td>
                 <td><small class="text-muted">${d.area}</small></td>
                 <td>
-                    <input type="text" class="form-control form-control-sm fw-bold text-center" value="${rolePasswords[d.key] || '1234'}" onchange="updateDepartmentPassword('${d.key}', this.value)">
+                    <input type="password" class="form-control form-control-sm fw-bold text-center" value="" placeholder="••••••••" autocomplete="new-password" onchange="updateDepartmentPassword('${d.key}', this.value)">
                 </td>
                 <td class="text-end">
                     <button type="button" class="btn btn-sm btn-outline-secondary py-0" onclick="openRoleLoginModal('${d.key}')">টেস্ট</button>
@@ -3500,7 +3597,7 @@ function renderPasswordControlPanel() {
             <tr>
                 <td><strong>${d.name}</strong><br><small class="text-muted">${d.room}</small></td>
                 <td>
-                    <input type="text" class="form-control form-control-sm fw-bold text-center" value="${d.password || ('doc' + (idx + 1))}" onchange="updateIndividualDoctorPassword(${d.id}, this.value)">
+                    <input type="password" class="form-control form-control-sm fw-bold text-center" value="" placeholder="••••••••" autocomplete="new-password" onchange="updateIndividualDoctorPassword(${d.id}, this.value)">
                 </td>
                 <td class="text-end">
                     <button type="button" class="btn btn-sm btn-outline-secondary py-0" onclick="openRoleLoginModal('doctor')">লগইন</button>
@@ -5681,7 +5778,66 @@ function addMedicine(e) {
     e.target.reset();
 }
 
+// ---- সার্ভার থেকে নতুন ডেটা টানা (অন্য ডিভাইসে করা পরিবর্তন এই ডিভাইসে আসবে) ----
+function erpApplyServerState(state) {
+    if (!state || typeof state !== 'object') return false;
+    var keys = Object.keys(state);
+    if (!keys.length) return false; // সার্ভার খালি — লোকাল ডেটা যেমন আছে তেমনই থাকবে
+    var applied = false;
+    keys.forEach(function (k) {
+        var raw = state[k];
+        if (typeof raw !== 'string') return;
+        var val;
+        try { val = JSON.parse(raw); } catch (e) { return; } // ভাঙা JSON — ওই key বাদ
+        if (k === 'erp_v16_role_passwords' && val && typeof val === 'object') {
+            Object.keys(val).forEach(function (r) { if (val[r] && !erpIsHash(val[r])) val[r] = erpHashPin(val[r]); });
+        }
+        if (k === 'erp_v16_doctors' && Array.isArray(val)) {
+            val.forEach(function (d) { if (d && d.password && !erpIsHash(d.password)) d.password = erpHashPin(d.password); });
+        }
+        var toStore = raw;
+        if (k === 'erp_v16_role_passwords' || k === 'erp_v16_doctors') toStore = JSON.stringify(val);
+        try { localStorage.setItem(k, toStore); } catch (e) {}
+        if (k === 'erp_v15_patients') patients = val;
+        else if (k === 'erp_v15_discharged') dischargedHistory = val;
+        else if (k === 'erp_v15_doc_payouts') doctorPayouts = val;
+        else if (k === 'erp_v16_staff_salaries') staffMembers = val;
+        else if (k === 'erp_v16_other_expenses') otherExpenses = val;
+        else if (k === 'erp_v15_lab_catalog') labCatalog = val;
+        else if (k === 'erp_v15_labs') labReports = val;
+        else if (k === 'erp_v15_medicines') medicines = val;
+        else if (k === 'erp_v15_pharmacy_sales') pharmacySales = val;
+        else if (k === 'erp_v15_rx_meds') rxSerialMedicines = val;
+        else if (k === 'erp_v15_beds') beds = val;
+        else if (k === 'erp_v16_doctors') doctors = val;
+        else if (k === 'erp_v16_role_passwords') rolePasswords = val;
+        else if (k === 'erp_v16_clinic_brand') clinicBrand = val;
+        else return; // অচেনা key — ছোঁয়া হবে না
+        applied = true;
+    });
+    return applied;
+}
+function erpLoadFromServer() {
+    if (!window.__ERP_DB_OK__) return;
+    fetch('api.php?action=load', { cache: 'no-store' })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+            if (j && j.status === 'success' && j.state && erpApplyServerState(j.state)) saveState();
+        })
+        .catch(function () { /* সার্ভার ডাউন — লোকাল ডেটাই থাকবে */ });
+}
+// ---- প্রথমবারের PIN গেট: ব্রাউজার সেশনে একবার পাসওয়ার্ড চাইবে ----
+function erpMaybeShowGate() {
+    var unlocked = false;
+    try { unlocked = sessionStorage.getItem('erp_session_unlocked') === '1'; } catch (e) {}
+    if (unlocked) return;
+    window.__ERP_GATE__ = true;
+    document.body.classList.add('erp-locked');
+    openRoleLoginModal('admin');
+}
+erpMaybeShowGate();
 renderAll();
+erpLoadFromServer();
 </script>
 </body>
 </html>

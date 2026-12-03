@@ -22,7 +22,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             header('Location: index.php'); exit;
         }
     } catch (PDOException $e) {
-        $msg = 'ডাটাবেস কানেক্ট হয়নি — নাম/ইউজার/পাসওয়ার্ড আবার চেক করুন। (' . $e->getMessage() . ')';
+        $msg = 'ডাটাবেস কানেক্ট হয়নি — নাম/ইউজার/পাসওয়ার্ড আবার চেক করুন।';
     }
 }
 $h = fn($s) => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
