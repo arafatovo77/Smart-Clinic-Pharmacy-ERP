@@ -689,6 +689,76 @@ window.__ERP_STATE__ = <?= json_encode($erp_state, JSON_UNESCAPED_UNICODE | JSON
             .mobile-nav a.active { color: var(--primary); }
         }
                 body.erp-locked>.container-fluid, body.erp-locked>.mobile-nav { visibility: hidden !important; }
+        /* v5.3.4: ল্যাব মেমো হিস্ট্রি বক্স সিস্টেম */
+        .lab-memo-box {
+            background: #fff;
+            border: 1px solid #e2e8f0;
+            border-left: 4px solid #3b82f6;
+            border-radius: 10px;
+            padding: 10px 12px;
+            cursor: pointer;
+            transition: all .15s ease;
+        }
+        .lab-memo-box:hover {
+            border-color: #93c5fd;
+            background: #f8fafc;
+            box-shadow: 0 2px 8px rgba(15, 23, 42, .06);
+        }
+        .lab-memo-box.active {
+            border-color: #2563eb;
+            background: #eff6ff;
+            box-shadow: 0 2px 10px rgba(37, 99, 235, .12);
+        }
+        .lab-memo-box.is-due { border-left-color: #ef4444; }
+        .lab-memo-box.is-refunded { border-left-color: #f59e0b; background: #fffbeb; }
+        .lab-memo-box.is-full-refund { border-left-color: #dc2626; background: #fef2f2; opacity: .92; }
+
+        /* v5.3.4: রিপোর্ট পেজ প্রিমিয়াম ডিজাইন */
+        #tab-reports .rep-header-bar {
+            background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+            border: 1px solid #e2e8f0;
+            border-radius: 14px;
+            padding: 14px 18px;
+            box-shadow: 0 2px 10px rgba(15, 23, 42, .04);
+        }
+        #tab-reports .kpi-card {
+            border-radius: 14px;
+            box-shadow: 0 3px 12px rgba(15, 23, 42, .05);
+            transition: transform .18s ease, box-shadow .18s ease;
+        }
+        #tab-reports .kpi-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 20px rgba(15, 23, 42, .08);
+        }
+        #tab-reports .stat-card {
+            border-radius: 14px;
+            border: 1px solid #e2e8f0;
+            box-shadow: 0 3px 12px rgba(15, 23, 42, .04);
+        }
+        #tab-reports thead th {
+            position: sticky;
+            top: 0;
+            background: #f8fafc;
+            z-index: 2;
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: .02em;
+            color: #475569;
+            border-bottom: 2px solid #e2e8f0;
+        }
+        #tab-reports .donut-ring {
+            box-shadow: 0 6px 20px rgba(15, 23, 42, .08);
+        }
+        #tab-reports .metric-bar-track {
+            height: 10px;
+            border-radius: 999px;
+            background: #f1f5f9;
+            overflow: hidden;
+        }
+        #tab-reports .metric-bar-fill {
+            border-radius: 999px;
+            transition: width .35s ease;
+        }
     </style>
 </head>
 <body>
@@ -997,6 +1067,20 @@ window.__ERP_STATE__ = <?= json_encode($erp_state, JSON_UNESCAPED_UNICODE | JSON
                     </div>
                 </div>
 
+                <!-- v5.3.4: ডাক্তার-ভিত্তিক সিরিয়াল কাউন্টার -->
+                <div class="stat-card p-3 mb-3">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <div>
+                            <h6 class="fw-bold mb-0">🩺 ডাক্তার-ভিত্তিক আজকের সিরিয়াল অবস্থা</h6>
+                            <small class="text-muted">কোন ডাক্তারের কয়টি সিরিয়াল আছে তা সরাসরি দেখুন (ডাক্তার সিলেক্ট করতে কার্ডে ক্লিক করুন)</small>
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="soft-badge soft-blue" id="doc-serial-board-date-badge">আজ</span>
+                        </div>
+                    </div>
+                    <div id="doc-wise-serial-board" class="row g-2"></div>
+                </div>
+
                 <div class="stat-card p-3 p-md-4 mb-4">
                     <div class="row g-2 mb-3">
                         <div class="col-md-6">
@@ -1017,7 +1101,7 @@ window.__ERP_STATE__ = <?= json_encode($erp_state, JSON_UNESCAPED_UNICODE | JSON
                         <div class="row g-3">
                             <div class="col-md-3">
                                 <label class="form-label small fw-bold mb-1">তারিখ *</label>
-                                <input type="date" id="p-date" class="form-control fw-semibold" data-today required>
+                                <input type="date" id="p-date" class="form-control fw-semibold" data-today required onchange="renderDocWiseSerialBoard()">
                             </div>
                             <div class="col-md-3">
                                 <label class="form-label small fw-bold mb-1">রোগীর নাম *</label>
@@ -1205,10 +1289,26 @@ window.__ERP_STATE__ = <?= json_encode($erp_state, JSON_UNESCAPED_UNICODE | JSON
                             </div>
                         </div>
 
-                        <div class="row g-3 mb-3">
+                        <div class="row g-3 mb-3 align-items-end">
                             <div class="col-md-4">
+                                <label class="small fw-bold mb-1">🕒 ভর্তির তারিখ ও সময় (ফিক্সড)</label>
+                                <input type="text" id="dis-admit-datetime-view" class="form-control form-control-sm fw-semibold bg-light" readonly>
+                                <input type="hidden" id="dis-admit-date-raw">
+                                <input type="hidden" id="dis-admit-time-raw">
+                            </div>
+                            <div class="col-6 col-md-3">
                                 <label class="small fw-bold mb-1">রিলিজের তারিখ *</label>
-                                <input type="date" id="dis-date" class="form-control fw-semibold" data-today required>
+                                <input type="date" id="dis-date" class="form-control form-control-sm fw-semibold" data-today required onchange="updateDischargeStayDuration(true)">
+                            </div>
+                            <div class="col-6 col-md-2">
+                                <label class="small fw-bold mb-1">রিলিজের সময় *</label>
+                                <input type="time" id="dis-time" class="form-control form-control-sm fw-semibold" required onchange="updateDischargeStayDuration(true)">
+                            </div>
+                            <div class="col-md-3">
+                                <div class="p-2 rounded-3 border bg-light text-center">
+                                    <small class="text-muted d-block" style="font-size:11px;">⏱️ মোট অবস্থানকাল</small>
+                                    <strong class="text-primary small" id="dis-stay-duration-view">—</strong>
+                                </div>
                             </div>
                         </div>
 
@@ -1902,6 +2002,7 @@ window.__ERP_STATE__ = <?= json_encode($erp_state, JSON_UNESCAPED_UNICODE | JSON
                                 <div class="col-md-5"><strong>Ref. By:</strong> <span id="lab-sheet-doctor">Dr. Mahmudul Hasan</span></div>
                                 <div class="col-md-3 text-md-end"><span id="lab-sheet-pay" class="badge bg-success">1050 ৳</span></div>
                             </div>
+                            <div id="lab-sheet-refund-banner" class="alert alert-danger py-2 px-3 small mb-3" style="display:none;"></div>
 
                             <div class="table-responsive mb-3">
                                 <table class="table table-bordered align-middle mb-0">
@@ -1910,46 +2011,54 @@ window.__ERP_STATE__ = <?= json_encode($erp_state, JSON_UNESCAPED_UNICODE | JSON
                                             <th style="width: 40px;">#</th>
                                             <th>Test Name</th>
                                             <th>Result / Reference</th>
-                                            <th style="width: 100px;" class="text-end">Fee (৳)</th>
+                                            <th style="width: 110px;" class="text-end">Fee (৳)</th>
                                             <th style="width: 42px;" class="no-print-zone">🗑️</th>
                                         </tr>
                                     </thead>
                                     <tbody id="lab-sheet-items-body"></tbody>
                                     <tfoot class="table-light fw-bold">
                                         <tr>
-                                            <td colspan="4" class="text-end">Net Payable:</td>
+                                            <td colspan="3" class="text-end">Net Payable:</td>
                                             <td class="text-end text-danger"><span id="lab-sheet-total">1050</span> ৳</td>
+                                            <td class="no-print-zone"></td>
                                         </tr>
                                     </tfoot>
                                 </table>
                             </div>
 
-                            <div class="d-flex justify-content-between align-items-center pt-2 border-top small">
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top small">
                                 <span><strong>Pathologist:</strong> ______________________</span>
-                                <button type="button" onclick="window.print()" class="btn btn-primary btn-sm no-print-zone">🖨️ প্রিন্ট রিপোর্ট</button>
+                                <div class="d-flex gap-2 no-print-zone">
+                                    <button type="button" id="btn-lab-sheet-refund" onclick="openLabRefundModal(currentViewedLabId)" class="btn btn-outline-danger btn-sm" style="display:none;">💸 টাকা রিটার্ন / রিফান্ড</button>
+                                    <button type="button" onclick="window.print()" class="btn btn-primary btn-sm">🖨️ প্রিন্ট রিপোর্ট</button>
+                                </div>
                             </div>
                         </div>
 
                         <div class="stat-card p-3 no-print-zone">
-                            <div class="d-flex justify-content-between align-items-center mb-2">
-                                <h6 class="fw-bold mb-0">ল্যাব মেমো হিস্ট্রি</h6>
-                                <span class="soft-badge soft-green">মোট: <span id="lab-dept-total-view">0</span> ৳</span>
+                            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                <div class="d-flex align-items-center gap-2">
+                                    <h6 class="fw-bold mb-0">📋 ল্যাব মেমো হিস্ট্রি</h6>
+                                    <span class="soft-badge soft-slate" id="lab-history-count-badge">০টি</span>
+                                </div>
+                                <div class="d-flex flex-wrap align-items-center gap-1">
+                                    <span class="soft-badge soft-red" id="lab-dept-refund-wrap" style="display:none;">রিটার্ন: −<span id="lab-dept-refund-view">0</span> ৳</span>
+                                    <span class="soft-badge soft-green">নিট মোট: <span id="lab-dept-total-view">0</span> ৳</span>
+                                </div>
                             </div>
-                            <div class="table-responsive" style="max-height: 210px; overflow-y: auto;">
-                                <table class="table table-sm table-hover align-middle mb-0 small">
-                                    <thead>
-                                        <tr>
-                                            <th>মেমো</th>
-                                            <th>তারিখ</th>
-                                            <th>রোগী ও ডাক্তার</th>
-                                            <th>টেস্ট</th>
-                                            <th>বিল</th>
-                                            <th class="text-end">ভিউ</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="lab-reports-body"></tbody>
-                                </table>
+                            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                                <div class="input-group input-group-sm flex-grow-1" style="min-width: 180px;">
+                                    <span class="input-group-text bg-light">🔍</span>
+                                    <input type="text" id="lab-history-search" class="form-control" placeholder="মেমো নং, রোগী বা টেস্ট খুঁজুন..." oninput="renderLabHistoryList()">
+                                </div>
+                                <div class="btn-group btn-group-sm" role="group" id="lab-history-filter-group">
+                                    <button type="button" class="btn btn-primary" data-lab-flt="ALL" onclick="setLabHistoryFilter('ALL')">সব</button>
+                                    <button type="button" class="btn btn-outline-secondary" data-lab-flt="PAID" onclick="setLabHistoryFilter('PAID')">পেইড</button>
+                                    <button type="button" class="btn btn-outline-secondary" data-lab-flt="DUE" onclick="setLabHistoryFilter('DUE')">বকেয়া</button>
+                                    <button type="button" class="btn btn-outline-secondary" data-lab-flt="REFUNDED" onclick="setLabHistoryFilter('REFUNDED')">রিটার্নড</button>
+                                </div>
                             </div>
+                            <div id="lab-reports-body" class="d-flex flex-column gap-2" style="max-height: 360px; overflow-y: auto; padding-right: 2px;"></div>
                         </div>
                     </div>
                 </div>
@@ -1998,28 +2107,36 @@ window.__ERP_STATE__ = <?= json_encode($erp_state, JSON_UNESCAPED_UNICODE | JSON
                             <div id="pos-alert"></div>
 
                             <div class="row g-2 mb-3 bg-light p-2 rounded-3 border mx-0">
-                                <div class="col-md-5">
+                                <div class="col-md-4">
                                     <label class="small fw-bold">ওষুধের নাম *</label>
                                     <input type="text" id="pos-search-med" list="medicine-datalist" class="form-control form-control-sm fw-semibold" placeholder="সার্চ বা নতুন নাম..." oninput="onTypeSearchMed(this.value)">
                                     <datalist id="medicine-datalist"></datalist>
                                 </div>
-                                <div class="col-md-2">
-                                    <label class="small fw-bold">দাম ৳</label>
+                                <div class="col-6 col-md-2">
+                                    <label class="small fw-bold">ইউনিট</label>
+                                    <select id="pos-sell-unit" class="form-select form-select-sm fw-semibold" onchange="onChangePosSellUnit()">
+                                        <option value="strip">পাতা</option>
+                                        <option value="pcs">পিস</option>
+                                    </select>
+                                </div>
+                                <div class="col-6 col-md-2">
+                                    <label class="small fw-bold" id="pos-price-label">দাম (৳/পাতা)</label>
                                     <input type="number" step="0.01" id="pos-unit-price" class="form-control form-control-sm fw-semibold" value="2.50">
                                 </div>
-                                <div class="col-md-2">
-                                    <label class="small fw-bold">সংখ্যা (পাতা)</label>
-                                    <input type="number" id="pos-qty" class="form-control form-control-sm fw-semibold" value="10" min="1">
+                                <div class="col-6 col-md-2">
+                                    <label class="small fw-bold" id="pos-qty-label">সংখ্যা (পাতা)</label>
+                                    <input type="number" id="pos-qty" class="form-control form-control-sm fw-semibold" value="1" min="1">
                                 </div>
-                                <div class="col-md-3 d-flex align-items-end">
-                                    <button type="button" onclick="addSearchedMedToCart()" class="btn btn-primary btn-sm w-100">+ যোগ করুন</button>
+                                <div class="col-6 col-md-2 d-flex align-items-end">
+                                    <button type="button" onclick="addSearchedMedToCart()" class="btn btn-primary btn-sm w-100">+ যোগ</button>
                                 </div>
+                                <div class="col-12 mt-1" id="pos-live-stock-info" style="display:none;"></div>
                             </div>
 
                             <div class="table-responsive mb-3">
                                 <table class="table table-sm table-hover align-middle mb-0">
                                     <thead>
-                                        <tr><th>#</th><th>ওষুধ</th><th style="width: 85px;">সংখ্যা</th><th style="width: 85px;">দর (৳)</th><th>মোট</th><th></th></tr>
+                                        <tr><th>#</th><th>ওষুধ ও স্টক</th><th style="width: 110px;">সংখ্যা</th><th style="width: 85px;">দর (৳)</th><th>মোট</th><th></th></tr>
                                     </thead>
                                     <tbody id="pos-cart-body"></tbody>
                                 </table>
@@ -2300,27 +2417,51 @@ window.__ERP_STATE__ = <?= json_encode($erp_state, JSON_UNESCAPED_UNICODE | JSON
                     <small class="text-muted" id="inv-full-list-count"></small>
                 </div>
 
-                <!-- v5.3: কম স্টক / অর্ডার লিস্ট -->
+                <!-- v5.3.4: ওষুধ অর্ডার লিস্ট (বক্স / পাতা + Excel এক্সপোর্ট) -->
                 <div class="stat-card p-3 mb-4" id="inv-order-card">
                     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                         <div>
-                            <h6 class="fw-bold mb-0">⚠️ কম স্টকের তালিকা — অর্ডার লিস্ট</h6>
-                            <small class="text-muted">যেসব ওষুধ সতর্ক সীমায় বা তার নিচে আছে — এগুলো অর্ডার দিতে হবে</small>
+                            <h6 class="fw-bold mb-0">📦 ওষুধ অর্ডার লিস্ট (বক্স / পাতা)</h6>
+                            <small class="text-muted">কম স্টকের ওষুধ স্বয়ংক্রিয়ভাবে যুক্ত হয়, চাইলে যেকোনো ওষুধ বক্স বা পাতা হিসেবে অর্ডারে যোগ করুন</small>
                         </div>
-                        <div class="d-flex gap-2 no-print-zone">
-                            <button type="button" class="btn btn-outline-success btn-sm" onclick="exportOrderCsv()">📥 অর্ডার Excel নামান</button>
+                        <div class="d-flex flex-wrap gap-2 no-print-zone">
+                            <button type="button" class="btn btn-success btn-sm" onclick="exportOrderExcel()">📥 অর্ডার Excel নামান</button>
                             <button type="button" class="btn btn-outline-secondary btn-sm" onclick="printOrderList()">🖨️ অর্ডার প্রিন্ট</button>
+                        </div>
+                    </div>
+                    <div class="row g-2 bg-light border rounded-3 p-2 mb-3 mx-0 no-print-zone">
+                        <div class="col-md-4">
+                            <label class="small fw-bold mb-1">ওষুধ নির্বাচন / নাম</label>
+                            <input type="text" id="order-add-med-name" list="medicine-datalist" class="form-control form-control-sm fw-semibold" placeholder="ওষুধ খুঁজুন বা নাম লিখুন...">
+                        </div>
+                        <div class="col-md-2">
+                            <label class="small fw-bold mb-1">কোম্পানি</label>
+                            <input type="text" id="order-add-company" class="form-control form-control-sm" placeholder="ঐচ্ছিক">
+                        </div>
+                        <div class="col-4 col-md-2">
+                            <label class="small fw-bold mb-1">পরিমাণ</label>
+                            <input type="number" id="order-add-qty" class="form-control form-control-sm fw-bold text-center" value="5" min="1">
+                        </div>
+                        <div class="col-4 col-md-2">
+                            <label class="small fw-bold mb-1">ইউনিট</label>
+                            <select id="order-add-unit" class="form-select form-select-sm fw-semibold">
+                                <option value="বক্স">📦 বক্স</option>
+                                <option value="পাতা">💊 পাতা</option>
+                            </select>
+                        </div>
+                        <div class="col-4 col-md-2 d-flex align-items-end">
+                            <button type="button" class="btn btn-primary btn-sm w-100" onclick="addManualOrderItem()">+ অর্ডারে যোগ</button>
                         </div>
                     </div>
                     <div class="table-responsive">
                         <table class="table table-sm table-hover align-middle mb-0 small">
                             <thead>
-                                <tr><th>#</th><th>ওষুধ</th><th>কোম্পানি</th><th>বারকোড</th><th>বর্তমান স্টক</th><th>সতর্ক সীমা</th><th>কম আছে</th><th>অর্ডার করবেন (পাতা)</th></tr>
+                                <tr><th>#</th><th>ওষুধ</th><th>কোম্পানি</th><th>বারকোড</th><th>বর্তমান স্টক</th><th>অর্ডার পরিমাণ</th><th>ইউনিট (বক্স/পাতা)</th><th class="no-print-zone"></th></tr>
                             </thead>
                             <tbody id="inv-order-body"></tbody>
                         </table>
                     </div>
-                    <small class="text-muted" id="inv-order-count"></small>
+                    <small class="text-muted d-block mt-2" id="inv-order-count"></small>
                 </div>
             </div>
 
@@ -2634,9 +2775,9 @@ window.__ERP_STATE__ = <?= json_encode($erp_state, JSON_UNESCAPED_UNICODE | JSON
             <!-- ১০. নতুন ভিজ্যুয়াল আয়-ব্যয় ও নিট লাভ রিপোর্ট (COMPLETELY REDESIGNED) -->
             <div id="tab-reports" class="tab-section">
                 <!-- হেডার ও পিরিয়ড সুইচার -->
-                <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+                <div class="rep-header-bar d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
                     <div>
-                        <h5 class="fw-bold mb-0">আয়, ব্যয় ও লাভ-লস স্টেটমেন্ট</h5>
+                        <h5 class="fw-bold mb-0">📊 আয়, ব্যয় ও লাভ-লস স্টেটমেন্ট</h5>
                         <small class="text-muted fw-medium" id="rep-period-subtitle">সকল খাতের সম্মিলিত আর্থিক প্রতিবেদন</small>
                     </div>
                     <div class="d-flex flex-wrap align-items-center gap-2 no-print-zone">
@@ -3022,7 +3163,7 @@ window.__ERP_STATE__ = <?= json_encode($erp_state, JSON_UNESCAPED_UNICODE | JSON
                     <strong class="text-primary" id="dv-cabin-name">-</strong>
                 </div>
                 <div class="col-6 col-md-4">
-                    <span class="text-muted d-block">ভর্তির তারিখ:</span>
+                    <span class="text-muted d-block">ভর্তির তারিখ ও সময়:</span>
                     <strong id="dv-admit-date">-</strong>
                 </div>
                 <div class="col-6 col-md-4">
@@ -3287,6 +3428,57 @@ window.__ERP_STATE__ = <?= json_encode($erp_state, JSON_UNESCAPED_UNICODE | JSON
             <div class="d-flex gap-2">
                 <button type="button" class="btn btn-secondary flex-fill py-2" onclick="cancelEditPayment()">বাতিল</button>
                 <button type="submit" class="btn btn-primary flex-fill py-2">✓ সংরক্ষণ করুন</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- v5.3.4: ল্যাব টেস্ট টাকা রিটার্ন / রিফান্ড মোডাল -->
+<div class="login-modal-backdrop" id="erp-lab-refund-modal" onclick="if(event.target===this) closeLabRefundModal()" style="display:none;">
+    <div class="login-modal-card" style="max-width: 480px;">
+        <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
+            <h5 class="fw-bold mb-0 text-danger">💸 ল্যাব টেস্ট টাকা রিটার্ন (রিফান্ড)</h5>
+            <button type="button" class="close-circle-btn" onclick="closeLabRefundModal()" aria-label="Close" title="কেটে দিন">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
+        </div>
+
+        <div id="lab-refund-summary" class="p-2 rounded-3 bg-light border small mb-3"></div>
+        <div id="lab-refund-error"></div>
+
+        <form onsubmit="confirmLabRefund(event)">
+            <div class="mb-3">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <label class="form-label small fw-bold mb-0">যে টেস্টগুলো রিটার্ন করবেন</label>
+                    <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" onclick="toggleAllLabRefundTests()">সব সিলেক্ট / আনসিলেক্ট</button>
+                </div>
+                <div id="lab-refund-tests-list" class="border rounded-3 p-2 bg-white" style="max-height: 150px; overflow-y: auto;"></div>
+            </div>
+
+            <div class="row g-2 mb-3">
+                <div class="col-6">
+                    <label class="form-label small fw-bold mb-1">রিটার্ন টাকা (৳) *</label>
+                    <input type="number" id="lab-refund-amount" class="form-control fw-bold text-danger" min="1" step="any" required>
+                </div>
+                <div class="col-6">
+                    <label class="form-label small fw-bold mb-1">রিটার্ন মাধ্যম *</label>
+                    <select id="lab-refund-method" class="form-select fw-semibold">
+                        <option value="Cash">💵 Cash (নগদ)</option>
+                        <option value="bKash">📱 bKash</option>
+                        <option value="Nagad">📲 Nagad</option>
+                        <option value="Card">💳 Card</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label small fw-bold mb-1">রিটার্নের কারণ (ঐচ্ছিক)</label>
+                <input type="text" id="lab-refund-reason" class="form-control form-control-sm" placeholder="যেমন: রোগী টেস্ট বাতিল করেছেন / পরে করবেন না">
+            </div>
+
+            <div class="d-flex gap-2">
+                <button type="button" class="btn btn-secondary flex-fill py-2" onclick="closeLabRefundModal()">বাতিল</button>
+                <button type="submit" class="btn btn-danger flex-fill py-2">💸 টাকা রিটার্ন নিশ্চিত করুন</button>
             </div>
         </form>
     </div>
@@ -5025,6 +5217,59 @@ function showTab(tabName, navId) {
     if (mnav) mnav.classList.add('active');
 }
 
+function erpNowTime24() {
+    const now = new Date();
+    return String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+}
+
+function erpFmtTime12(t24) {
+    if (!t24) return '';
+    if (/am|pm/i.test(t24)) return t24;
+    const parts = String(t24).split(':');
+    let h = parseInt(parts[0], 10);
+    const m = parseInt(parts[1] || '0', 10);
+    if (isNaN(h)) return t24;
+    const ampm = h >= 12 ? 'PM' : 'AM';
+    h = h % 12 || 12;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} ${ampm}`;
+}
+
+function erpCalcStayDuration(admitDate, admitTime, disDate, disTime) {
+    const aDate = (admitDate || erpTodayStr()).slice(0, 10);
+    const aTime = (admitTime && /^\d{1,2}:\d{2}/.test(admitTime)) ? admitTime.slice(0, 5) : '09:00';
+    const dDate = (disDate || erpTodayStr()).slice(0, 10);
+    const dTime = (disTime && /^\d{1,2}:\d{2}/.test(disTime)) ? disTime.slice(0, 5) : erpNowTime24();
+    const start = new Date(`${aDate}T${aTime}:00`);
+    const end = new Date(`${dDate}T${dTime}:00`);
+    let diffMs = end.getTime() - start.getTime();
+    if (isNaN(diffMs) || diffMs < 0) diffMs = 0;
+    const totalMins = Math.floor(diffMs / 60000);
+    const days = Math.floor(totalMins / (24 * 60));
+    const hours = Math.floor((totalMins % (24 * 60)) / 60);
+    const mins = totalMins % 60;
+    const parts = [];
+    if (days > 0) parts.push(`${days} দিন`);
+    if (hours > 0) parts.push(`${hours} ঘণ্টা`);
+    if (mins > 0 || parts.length === 0) parts.push(`${mins} মিনিট`);
+    const billDays = Math.max(1, Math.ceil(Math.max(1, totalMins) / (24 * 60)));
+    return { days, hours, mins, totalMins, billDays, text: parts.join(' ') };
+}
+
+function updateDischargeStayDuration(autoUpdateDays) {
+    const aDate = document.getElementById('dis-admit-date-raw')?.value || erpTodayStr();
+    const aTime = document.getElementById('dis-admit-time-raw')?.value || '09:00';
+    const dDate = document.getElementById('dis-date')?.value || erpTodayStr();
+    const dTime = document.getElementById('dis-time')?.value || erpNowTime24();
+    const dur = erpCalcStayDuration(aDate, aTime, dDate, dTime);
+    const viewEl = document.getElementById('dis-stay-duration-view');
+    if (viewEl) viewEl.innerText = dur.text;
+    if (autoUpdateDays && document.getElementById('dis-days')) {
+        document.getElementById('dis-days').value = dur.billDays;
+        recalcDischargeBill();
+    }
+    return dur;
+}
+
 function openDischargePanel(bedId, event) {
     if (event) event.stopPropagation();
     const b = beds.find(x => x.id === bedId);
@@ -5051,9 +5296,22 @@ function openDischargePanel(bedId, event) {
     document.getElementById('dis-bed-id').value = b.id;
     document.getElementById('dis-patient-name').value = b.patient;
     document.getElementById('dis-cabin-info').value = `${b.floor} - ${b.name} (${b.type})${b.isOt ? ' [OT]' : ''}`;
-    document.getElementById('dis-days').value = 2;
+
+    const admitDateRaw = b.admitDate || erpTodayStr();
+    const admitTimeRaw = b.admitTime || '09:00';
+    if (document.getElementById('dis-admit-date-raw')) document.getElementById('dis-admit-date-raw').value = admitDateRaw;
+    if (document.getElementById('dis-admit-time-raw')) document.getElementById('dis-admit-time-raw').value = admitTimeRaw;
+    if (document.getElementById('dis-admit-datetime-view')) {
+        document.getElementById('dis-admit-datetime-view').value = `${erpShowDate(admitDateRaw)} • ${erpFmtTime12(admitTimeRaw)}`;
+    }
+
     var disDateEl = document.getElementById('dis-date');
     if (disDateEl) disDateEl.value = erpTodayStr();
+    var disTimeEl = document.getElementById('dis-time');
+    if (disTimeEl) disTimeEl.value = erpNowTime24();
+
+    const dur = updateDischargeStayDuration(false);
+    document.getElementById('dis-days').value = dur.billDays;
     document.getElementById('dis-rate').value = b.rate;
     document.getElementById('dis-med-due').value = b.medicineDue || 0;
     if (document.getElementById('dis-lab-due')) {
@@ -5147,7 +5405,8 @@ function confirmPaymentClearAndDischarge(e) {
 
     const releasedPatientName = b.patient;
     const releasedDoctorName = b.doctor || 'কনসালটেন্ট ডাক্তার';
-    const releasedAdmitDate = b.admitDate || '';
+    const releasedAdmitDate = b.admitDate || erpTodayStr();
+    const releasedAdmitTime = b.admitTime || '09:00';
     const releasedCabinLabel = `${FLOOR_BN[b.floor] || b.floor} — ${b.name} (${b.type})`;
     const releasedOtProc = b.isOt ? (b.otProcedure || 'OT Surgery') : '';
     const days = Number(document.getElementById('dis-days').value) || 1;
@@ -5164,7 +5423,9 @@ function confirmPaymentClearAndDischarge(e) {
     const payMethod = document.getElementById('dis-pay-method').value;
     const disNo = 'DIS-' + Math.floor(800 + Math.random() * 199);
     const disDate = (document.getElementById('dis-date') || {}).value || erpTodayStr();
-    const nowDateTime = disDate + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const disTime = (document.getElementById('dis-time') || {}).value || erpNowTime24();
+    const nowDateTime = disDate + ' ' + erpFmtTime12(disTime);
+    const stayDur = erpCalcStayDuration(releasedAdmitDate, releasedAdmitTime, disDate, disTime);
 
     const dueMedsSnapshot = pharmacySales
         .filter(s => s.bedId === bedId && s.isDue)
@@ -5179,6 +5440,9 @@ function confirmPaymentClearAndDischarge(e) {
         patient: releasedPatientName,
         doctor: releasedDoctorName,
         admitDate: releasedAdmitDate,
+        admitTime: releasedAdmitTime,
+        disTime: disTime,
+        stayDuration: stayDur.text,
         cabin: releasedCabinLabel,
         otProcedure: releasedOtProc,
         days,
@@ -5275,12 +5539,14 @@ function openDischargeVoucherModal(disNo) {
     const balanceAfter = d.balanceAfter !== undefined ? Number(d.balanceAfter) : Math.max(0, prevDue - paidNow);
 
     document.getElementById('dv-voucher-no').innerText = `ভাউচার নং: ${d.disNo}`;
-    document.getElementById('dv-date-time').innerText = `তারিখ: ${erpShowDate(d.dateTime || d.date)}`;
+    document.getElementById('dv-date-time').innerText = `রিলিজ: ${erpShowDate(d.dateTime || d.date)}`;
     document.getElementById('dv-patient-name').innerText = d.patient;
     document.getElementById('dv-doctor-name').innerText = d.doctor || 'কনসালটেন্ট ডাক্তার';
     document.getElementById('dv-cabin-name').innerText = d.cabin;
-    document.getElementById('dv-admit-date').innerText = erpShowDate(d.admitDate || d.date);
-    document.getElementById('dv-days-stayed').innerText = `${days} দিন`;
+    const admitTimeStr = d.admitTime ? ` • ${erpFmtTime12(d.admitTime)}` : '';
+    document.getElementById('dv-admit-date').innerText = `${erpShowDate(d.admitDate || d.date)}${admitTimeStr}`;
+    const stayText = d.stayDuration ? `${days} দিন (${d.stayDuration})` : `${days} দিন`;
+    document.getElementById('dv-days-stayed').innerText = stayText;
 
     const rows = [
         `<tr>
@@ -5414,6 +5680,7 @@ function confirmVisualCabinAdmission(e) {
     b.doctor = docName;
     b.rate = rate;
     b.admitDate = (document.getElementById('ipd-admit-date') || {}).value || erpTodayStr();
+    b.admitTime = erpNowTime24();
     b.advancePaid = advPaid;
     b.isOt = isOt;
     b.otProcedure = otProcedure;
@@ -5479,11 +5746,11 @@ function setDocFilterDate(dt) {
 function getDocPatientsForDate(doc, dt) {
     if (!doc.dateCounts) doc.dateCounts = {};
     if (dt === 'ALL') {
-        const regAll = patients.filter(p => p.doctor === doc.name).length;
+        const regAll = patients.filter(p => p.doctor === doc.name && p.status !== 'Cancelled').length;
         const extraAll = Object.values(doc.dateCounts).reduce((a, b) => a + Number(b), 0);
         return regAll + extraAll;
     } else {
-        const regOnDate = patients.filter(p => p.doctor === doc.name && (p.date || '2026-11-19') === dt).length;
+        const regOnDate = patients.filter(p => p.doctor === doc.name && p.status !== 'Cancelled' && (p.date || '2026-11-19') === dt).length;
         const extraOnDate = Number(doc.dateCounts[dt]) || 0;
         return regOnDate + extraOnDate;
     }
@@ -5828,34 +6095,301 @@ function createLabMemo(e) {
     document.getElementById('lab-alert').innerHTML = `<div class="alert alert-success py-2 small">✓ ল্যাব মেমো <strong>${labId}</strong> তৈরি হয়েছে (${netFee} ৳)।</div>`;
 }
 
+let labHistoryFilter = 'ALL';
+let currentRefundLabId = null;
+
+function setLabHistoryFilter(flt) {
+    labHistoryFilter = flt;
+    document.querySelectorAll('#lab-history-filter-group button').forEach(btn => {
+        const isAct = btn.getAttribute('data-lab-flt') === flt;
+        btn.className = isAct ? 'btn btn-primary' : 'btn btn-outline-secondary';
+    });
+    renderLabHistoryList();
+}
+
+function renderLabHistoryList() {
+    const container = document.getElementById('lab-reports-body');
+    if (!container) return;
+    const q = (document.getElementById('lab-history-search')?.value || '').trim().toLowerCase();
+
+    const totalRefundSum = labReports.reduce((s, l) => s + (Number(l.refundAmount) || 0), 0);
+    const refWrap = document.getElementById('lab-dept-refund-wrap');
+    const refView = document.getElementById('lab-dept-refund-view');
+    if (refWrap && refView) {
+        refView.innerText = totalRefundSum.toLocaleString();
+        refWrap.style.display = totalRefundSum > 0 ? '' : 'none';
+    }
+
+    const filtered = labReports.slice().reverse().filter(l => {
+        const refAmt = Number(l.refundAmount) || 0;
+        if (labHistoryFilter === 'PAID' && (l.isDue || l.refunded)) return false;
+        if (labHistoryFilter === 'DUE' && !l.isDue) return false;
+        if (labHistoryFilter === 'REFUNDED' && refAmt <= 0) return false;
+        if (q) {
+            const hay = `${l.id || ''} ${l.patientName || l.patient || ''} ${l.refDoc || ''} ${l.test || ''}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+        }
+        return true;
+    });
+
+    const cntBadge = document.getElementById('lab-history-count-badge');
+    if (cntBadge) cntBadge.innerText = `${filtered.length}টি`;
+
+    if (!filtered.length) {
+        container.innerHTML = `<div class="text-center text-muted small py-4 border rounded-3 bg-light">কোনো ল্যাব মেমো পাওয়া যায়নি</div>`;
+        return;
+    }
+
+    container.innerHTML = filtered.map(l => {
+        const isActive = l.id === currentViewedLabId;
+        const refAmt = Number(l.refundAmount) || 0;
+        const isFullRef = !!l.refunded || (refAmt > 0 && Number(l.fee) <= 0);
+        const isPartRef = refAmt > 0 && Number(l.fee) > 0;
+        const boxCls = [
+            'lab-memo-box',
+            isActive ? 'active' : '',
+            isFullRef ? 'is-full-refund' : (isPartRef ? 'is-refunded' : (l.isDue ? 'is-due' : ''))
+        ].filter(Boolean).join(' ');
+
+        const statusBadge = isFullRef
+            ? `<span class="soft-badge soft-red">💸 ফুল রিটার্ন (−${refAmt.toLocaleString()}৳)</span>`
+            : (isPartRef
+                ? `<span class="soft-badge soft-amber">💸 আংশিক রিটার্ন (−${refAmt.toLocaleString()}৳)</span>`
+                : (l.isDue
+                    ? `<span class="soft-badge soft-red">📌 বকেয়া</span>`
+                    : `<span class="soft-badge soft-green">✓ ${l.method || 'Cash'}</span>`));
+
+        const canRefund = !l.isDue && Number(l.fee) > 0;
+        const testChips = (l.items && l.items.length)
+            ? l.items.map(it => `<span class="badge ${it.refunded ? 'bg-danger-subtle text-danger text-decoration-line-through' : 'bg-light text-dark'} border fw-normal">${it.name}</span>`).join(' ')
+            : `<span class="badge bg-light text-dark border fw-normal">${l.test}</span>`;
+
+        return `
+            <div class="${boxCls}" onclick="viewLabReportOnSheet('${l.id}')">
+                <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                    <div class="d-flex flex-wrap align-items-center gap-1">
+                        <span class="soft-badge soft-blue fw-bold">${l.id}</span>
+                        <small class="text-muted">${erpShowDate(l.dateTime || l.date)}</small>
+                        ${statusBadge}
+                    </div>
+                    <div class="text-end flex-shrink-0">
+                        <span class="fw-bold num-font ${isFullRef ? 'text-muted text-decoration-line-through' : (l.isDue ? 'text-danger' : 'text-success')}">${Number(l.fee).toLocaleString()} ৳</span>
+                        ${refAmt > 0 ? `<div class="text-danger" style="font-size:11px;">আগে ছিল: ${(Number(l.originalFee) || (Number(l.fee) + refAmt)).toLocaleString()} ৳</div>` : ''}
+                    </div>
+                </div>
+                <div class="d-flex justify-content-between align-items-center gap-2">
+                    <div class="min-w-0">
+                        <div class="fw-bold small text-truncate">${l.patientName || l.patient} <span class="text-muted fw-normal">• ${l.refDoc || 'Self'}</span></div>
+                        <div class="d-flex flex-wrap gap-1 mt-1">${testChips}</div>
+                        ${l.refundReason ? `<div class="text-danger mt-1" style="font-size:11px;">কারণ: ${l.refundReason}${l.refundedAt ? ' (' + erpShowDate(l.refundedAt) + ')' : ''}</div>` : ''}
+                    </div>
+                    <div class="d-flex flex-column gap-1 flex-shrink-0">
+                        <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" onclick="event.stopPropagation(); viewLabReportOnSheet('${l.id}')">🖨️ ভিউ</button>
+                        ${canRefund ? `<button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="event.stopPropagation(); openLabRefundModal('${l.id}')">💸 রিটার্ন</button>` : ''}
+                    </div>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
 function viewLabReportOnSheet(labId) {
     currentViewedLabId = labId;
     renderLabA4Sheet();
+    renderLabHistoryList();
 }
 
 function renderLabA4Sheet() {
     const l = labReports.find(x => x.id === currentViewedLabId) || labReports[labReports.length - 1];
-    if (!l) return;
+    const refBtn = document.getElementById('btn-lab-sheet-refund');
+    const refBanner = document.getElementById('lab-sheet-refund-banner');
+    if (!l) {
+        if (refBtn) refBtn.style.display = 'none';
+        if (refBanner) refBanner.style.display = 'none';
+        return;
+    }
+    currentViewedLabId = l.id;
+    const refAmt = Number(l.refundAmount) || 0;
+    const isFullRef = !!l.refunded || (refAmt > 0 && Number(l.fee) <= 0);
+    const isPartRef = refAmt > 0 && Number(l.fee) > 0;
+
     document.getElementById('lab-sheet-memo-no').innerText = `${l.id} | ${erpShowDate(l.dateTime || l.date)}`;
     document.getElementById('lab-sheet-patient').innerText = l.patient;
     document.getElementById('lab-sheet-doctor').innerText = l.refDoc || 'Self';
     const payEl = document.getElementById('lab-sheet-pay');
-    payEl.innerText = `${l.fee} ৳ (${l.isDue ? 'বকেয়া' : l.method})`;
-    payEl.className = l.isDue ? 'badge bg-danger' : 'badge bg-success';
+    if (isFullRef) {
+        payEl.innerText = `রিটার্নড (−${refAmt} ৳)`;
+        payEl.className = 'badge bg-danger';
+    } else if (isPartRef) {
+        payEl.innerText = `${l.fee} ৳ (রিটার্ন −${refAmt}৳)`;
+        payEl.className = 'badge bg-warning text-dark';
+    } else {
+        payEl.innerText = `${l.fee} ৳ (${l.isDue ? 'বকেয়া' : l.method})`;
+        payEl.className = l.isDue ? 'badge bg-danger' : 'badge bg-success';
+    }
     document.getElementById('lab-sheet-total').innerText = l.fee;
+
+    if (refBanner) {
+        if (refAmt > 0) {
+            const orig = Number(l.originalFee) || (Number(l.fee) + refAmt);
+            refBanner.style.display = '';
+            refBanner.innerHTML = `<strong>💸 টাকা রিটার্ন / রিফান্ড তথ্য:</strong> মোট বিল ছিল <strong>${orig.toLocaleString()} ৳</strong> • রিটার্ন দেওয়া হয়েছে <strong>${refAmt.toLocaleString()} ৳</strong> (${l.refundMethod || l.method || 'Cash'})${l.refundedAt ? ' • সময়: ' + erpShowDate(l.refundedAt) : ''}${l.refundReason ? ' • কারণ: ' + l.refundReason : ''} • <strong>নিট: ${Number(l.fee).toLocaleString()} ৳</strong>`;
+        } else {
+            refBanner.style.display = 'none';
+        }
+    }
+
+    if (refBtn) {
+        refBtn.style.display = (!l.isDue && Number(l.fee) > 0) ? '' : 'none';
+    }
 
     const rows = (l.items && l.items.length > 0)
         ? l.items.map((it, idx) => `
-            <tr>
+            <tr class="${it.refunded ? 'table-danger text-muted' : ''}">
                 <td>${idx + 1}</td>
-                <td><strong>${it.name}</strong></td>
+                <td><strong class="${it.refunded ? 'text-decoration-line-through' : ''}">${it.name}</strong>${it.refunded ? ' <span class="soft-badge soft-red ms-1">রিটার্নড</span>' : ''}</td>
                 <td>${it.res}</td>
-                <td class="text-end fw-bold">${it.fee} ৳</td>
-                <td class="no-print-zone"><button type="button" class="btn btn-sm btn-outline-danger py-0 px-1" onclick="deleteTestFromLabMemo('${l.id}', ${idx})" title="এই টেস্টটি মেমো থেকে মুছে দিন">🗑️</button></td>
+                <td class="text-end fw-bold ${it.refunded ? 'text-decoration-line-through' : ''}">${it.fee} ৳</td>
+                <td class="no-print-zone">${it.refunded ? '<span class="text-danger small">✕</span>' : `<button type="button" class="btn btn-sm btn-outline-danger py-0 px-1" onclick="deleteTestFromLabMemo('${l.id}', ${idx})" title="এই টেস্টটি মেমো থেকে মুছে দিন">🗑️</button>`}</td>
             </tr>
         `).join('')
-        : `<tr><td>1</td><td><strong>${l.test}</strong></td><td>${l.result}</td><td class="text-end fw-bold">${l.fee} ৳</td><td class="no-print-zone"><button type="button" class="btn btn-sm btn-outline-danger py-0 px-1" onclick="deleteTestFromLabMemo('${l.id}', 0)" title="এই টেস্টটি মেমো থেকে মুছে দিন">🗑️</button></td></tr>`;
+        : `<tr><td>1</td><td><strong class="${isFullRef ? 'text-decoration-line-through' : ''}">${l.test}</strong>${isFullRef ? ' <span class="soft-badge soft-red ms-1">রিটার্নড</span>' : ''}</td><td>${l.result}</td><td class="text-end fw-bold">${l.fee} ৳</td><td class="no-print-zone"><button type="button" class="btn btn-sm btn-outline-danger py-0 px-1" onclick="deleteTestFromLabMemo('${l.id}', 0)" title="এই টেস্টটি মেমো থেকে মুছে দিন">🗑️</button></td></tr>`;
     document.getElementById('lab-sheet-items-body').innerHTML = rows;
+}
+
+function openLabRefundModal(labId) {
+    const l = labReports.find(x => x.id === labId);
+    if (!l) return;
+    if (l.isDue) {
+        document.getElementById('lab-alert').innerHTML = `<div class="alert alert-warning py-2 small">⚠️ এটি বকেয়া মেমো (টাকা জমা হয়নি)। সরাসরি টেস্ট ডিলিট/বাতিল করুন।</div>`;
+        return;
+    }
+    const remFee = Number(l.fee) || 0;
+    if (remFee <= 0) {
+        document.getElementById('lab-alert').innerHTML = `<div class="alert alert-info py-2 small">এই মেমোর সম্পূর্ণ টাকা আগেই রিটার্ন দেওয়া হয়েছে।</div>`;
+        return;
+    }
+    currentRefundLabId = l.id;
+    document.getElementById('lab-refund-error').innerHTML = '';
+    document.getElementById('lab-refund-summary').innerHTML = `
+        <div class="d-flex justify-content-between align-items-center">
+            <div><strong>${l.id}</strong> • ${l.patientName || l.patient}</div>
+            <span class="soft-badge soft-green">জমা আছে: ${remFee.toLocaleString()} ৳</span>
+        </div>
+        <div class="text-muted mt-1" style="font-size:12px;">তারিখ: ${erpShowDate(l.dateTime || l.date)} • মাধ্যম: ${l.method || 'Cash'}${l.refundAmount ? ' • পূর্বে রিটার্ন: ' + l.refundAmount + ' ৳' : ''}</div>
+    `;
+
+    const items = (l.items && l.items.length)
+        ? l.items.map((it, idx) => ({ idx, name: it.name, fee: Number(it.fee) || 0, refunded: !!it.refunded }))
+        : [{ idx: 0, name: l.test, fee: remFee, refunded: false }];
+
+    const activeItems = items.filter(it => !it.refunded);
+    document.getElementById('lab-refund-tests-list').innerHTML = activeItems.map(it => `
+        <label class="d-flex justify-content-between align-items-center py-1 px-1 border-bottom small mb-0" style="cursor:pointer;">
+            <span><input type="checkbox" class="form-check-input me-2 lab-refund-chk" data-idx="${it.idx}" data-fee="${it.fee}" checked onchange="recalcLabRefundAmount()"> ${it.name}</span>
+            <strong class="num-font">${it.fee.toLocaleString()} ৳</strong>
+        </label>
+    `).join('') || `<div class="text-muted small py-1">সব টেস্ট রিটার্নড</div>`;
+
+    const amtInput = document.getElementById('lab-refund-amount');
+    amtInput.max = remFee;
+    amtInput.value = remFee;
+
+    const methodSel = document.getElementById('lab-refund-method');
+    const origM = (l.method || 'Cash').trim();
+    methodSel.value = ['Cash', 'bKash', 'Nagad', 'Card'].includes(origM) ? origM : 'Cash';
+    document.getElementById('lab-refund-reason').value = '';
+    document.getElementById('erp-lab-refund-modal').style.display = 'flex';
+}
+
+function closeLabRefundModal() {
+    currentRefundLabId = null;
+    const m = document.getElementById('erp-lab-refund-modal');
+    if (m) m.style.display = 'none';
+}
+
+function toggleAllLabRefundTests() {
+    const chks = Array.from(document.querySelectorAll('.lab-refund-chk'));
+    if (!chks.length) return;
+    const allChecked = chks.every(c => c.checked);
+    chks.forEach(c => { c.checked = !allChecked; });
+    recalcLabRefundAmount();
+}
+
+function recalcLabRefundAmount() {
+    const l = labReports.find(x => x.id === currentRefundLabId);
+    if (!l) return;
+    const remFee = Number(l.fee) || 0;
+    const chks = Array.from(document.querySelectorAll('.lab-refund-chk'));
+    const checked = chks.filter(c => c.checked);
+    let calc = 0;
+    if (checked.length === chks.length) {
+        calc = remFee;
+    } else {
+        calc = checked.reduce((s, c) => s + (Number(c.getAttribute('data-fee')) || 0), 0);
+        if (calc > remFee) calc = remFee;
+    }
+    document.getElementById('lab-refund-amount').value = calc;
+}
+
+function confirmLabRefund(e) {
+    e.preventDefault();
+    const l = labReports.find(x => x.id === currentRefundLabId);
+    if (!l) return;
+    const remFee = Number(l.fee) || 0;
+    const refundAmt = Number(document.getElementById('lab-refund-amount').value) || 0;
+    const errDiv = document.getElementById('lab-refund-error');
+    if (refundAmt <= 0 || refundAmt > remFee) {
+        errDiv.innerHTML = `<div class="alert alert-danger py-2 small">রিটার্ন টাকা ১ থেকে ${remFee.toLocaleString()} ৳-এর মধ্যে হতে হবে।</div>`;
+        return;
+    }
+
+    const method = document.getElementById('lab-refund-method').value || 'Cash';
+    const reason = (document.getElementById('lab-refund-reason').value || '').trim() || 'রোগী টেস্ট বাতিল করেছেন';
+    const nowTime = erpTodayStr() + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    const checkedChks = Array.from(document.querySelectorAll('.lab-refund-chk:checked'));
+    const checkedIdxs = checkedChks.map(c => Number(c.getAttribute('data-idx')));
+    const refundedTestNames = [];
+
+    if (l.originalFee == null) l.originalFee = remFee;
+    const isFull = refundAmt >= remFee;
+
+    if (l.items && l.items.length) {
+        l.items.forEach((it, idx) => {
+            if (isFull || checkedIdxs.includes(idx)) {
+                if (!it.refunded) {
+                    it.refunded = true;
+                    refundedTestNames.push(it.name);
+                }
+            }
+        });
+    } else {
+        refundedTestNames.push(l.test);
+    }
+
+    if (!Array.isArray(l.refunds)) l.refunds = [];
+    l.refunds.push({
+        amount: refundAmt,
+        method: method,
+        reason: reason,
+        date: erpTodayStr(),
+        dateTime: nowTime,
+        tests: refundedTestNames
+    });
+
+    l.refundAmount = +((Number(l.refundAmount) || 0) + refundAmt).toFixed(2);
+    l.fee = +Math.max(0, remFee - refundAmt).toFixed(2);
+    l.refunded = (l.fee <= 0 && l.refundAmount > 0);
+    l.refundMethod = method;
+    l.refundReason = reason;
+    l.refundedAt = nowTime;
+
+    saveState();
+    closeLabRefundModal();
+    renderLabA4Sheet();
+    renderAll();
+    document.getElementById('lab-alert').innerHTML = `<div class="alert alert-warning py-2 small">💸 মেমো <strong>${l.id}</strong> থেকে <strong>${refundAmt.toLocaleString()} ৳</strong> (${method}) রিটার্ন করা হয়েছে। নিট বিল: <strong>${l.fee.toLocaleString()} ৳</strong>।</div>`;
 }
 
 // মেমো থেকে একটি টেস্ট মুছে ফেলা (v5.3.2 rebase): বিল আবার হিসাব হবে,
@@ -5918,18 +6452,88 @@ function removeLabMemo(labId) {
     document.getElementById('lab-alert').innerHTML = `<div class="alert alert-warning py-2 small">🗑️ মেমো <strong>${labId}</strong> বাতিল করা হয়েছে (শেষ টেস্টটি মুছে দেওয়া হয়েছে)।</div>`;
 }
 
+function getMedPcsPerStrip(m) {
+    if (!m) return 10;
+    const mm = normalizeMedicine(m);
+    if (mm.pcsPerStrip && Number(mm.pcsPerStrip) > 0) return Number(mm.pcsPerStrip);
+    if (mm.pricePerPiece > 0 && mm.price > 0) return Math.max(1, Math.round(mm.price / mm.pricePerPiece));
+    return 10;
+}
+
+function getMedPiecePrice(m) {
+    if (!m) return 0;
+    const mm = normalizeMedicine(m);
+    if (mm.pricePerPiece > 0) return +mm.pricePerPiece.toFixed(2);
+    const pps = getMedPcsPerStrip(mm);
+    return +(mm.price / pps).toFixed(2);
+}
+
+function updatePosLiveStockBadge(med) {
+    const infoEl = document.getElementById('pos-live-stock-info');
+    if (!infoEl) return;
+    if (!med) {
+        infoEl.style.display = 'none';
+        infoEl.innerHTML = '';
+        return;
+    }
+    const mm = normalizeMedicine(med);
+    const pps = getMedPcsPerStrip(mm);
+    const pcsPrice = getMedPiecePrice(mm);
+    const totalPcs = Math.round(mm.stock * pps);
+    const low = isLowStock(mm);
+    const out = mm.stock <= 0;
+    const badgeCls = out ? 'soft-red' : (low ? 'soft-amber' : 'soft-green');
+    const icon = out ? '⛔ স্টক শেষ' : (low ? '⚠️ কম স্টক' : '📦 স্টক আছে');
+    infoEl.style.display = '';
+    infoEl.innerHTML = `
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 px-2 py-1 rounded-2 bg-white border small">
+            <div>
+                <span class="soft-badge ${badgeCls}">${icon}: <strong>${Number(mm.stock).toFixed(mm.stock % 1 ? 1 : 0)} পাতা</strong> (${totalPcs.toLocaleString()} পিস)</span>
+                <span class="text-muted ms-1">• ১ পাতা = ${pps} পিস</span>
+            </div>
+            <div class="fw-semibold text-primary">
+                ${mm.price.toFixed(2)}৳/পাতা • ${pcsPrice.toFixed(2)}৳/পিস
+            </div>
+        </div>
+    `;
+}
+
+function onChangePosSellUnit() {
+    const unit = document.getElementById('pos-sell-unit')?.value || 'strip';
+    const isPcs = unit === 'pcs';
+    const pLbl = document.getElementById('pos-price-label');
+    const qLbl = document.getElementById('pos-qty-label');
+    if (pLbl) pLbl.innerText = isPcs ? 'দাম (৳/পিস)' : 'দাম (৳/পাতা)';
+    if (qLbl) qLbl.innerText = isPcs ? 'সংখ্যা (পিস)' : 'সংখ্যা (পাতা)';
+
+    const typed = (document.getElementById('pos-search-med')?.value || '').trim().toLowerCase();
+    const found = medicines.find(m => m.name.toLowerCase() === typed || m.barcode === typed);
+    if (found) {
+        document.getElementById('pos-unit-price').value = isPcs ? getMedPiecePrice(found) : (Number(found.price) || 0);
+        updatePosLiveStockBadge(found);
+    }
+}
+
 function onTypeSearchMed(val) {
     const clean = val.trim().toLowerCase();
     const sortedMeds = sortWithSearchTop(medicines, clean, m => `${m.name} ${m.generic} ${m.barcode}`);
     const dl = document.getElementById('medicine-datalist');
     if (dl) {
-        dl.innerHTML = sortedMeds.map(m => `<option value="${m.name}">${m.generic} — ${m.price}৳ (Stock: ${m.stock})</option>`).join('');
+        dl.innerHTML = sortedMeds.map(m => {
+            const pps = getMedPcsPerStrip(m);
+            const pcsPrice = getMedPiecePrice(m);
+            return `<option value="${m.name}">${m.generic} — ${m.price}৳/পাতা (${pcsPrice}৳/পিস) • স্টক: ${m.stock} পাতা (${Math.round(m.stock * pps)} পিস)</option>`;
+        }).join('');
     }
     renderMedicineStockTable(clean);
 
     const found = medicines.find(m => m.name.toLowerCase() === clean || m.barcode === clean);
     if (found) {
-        document.getElementById('pos-unit-price').value = found.price;
+        const unit = document.getElementById('pos-sell-unit')?.value || 'strip';
+        document.getElementById('pos-unit-price').value = unit === 'pcs' ? getMedPiecePrice(found) : found.price;
+        updatePosLiveStockBadge(found);
+    } else {
+        updatePosLiveStockBadge(null);
     }
 }
 
@@ -5941,7 +6545,7 @@ function renderMedicineStockTable(overrideQuery) {
     if (!body) return;
     const isAdmin = currentUserRole === 'admin';
     const head = document.getElementById('med-stock-head');
-    if (head) head.innerHTML = '<th>ওষুধ</th><th>দাম</th><th>স্টক</th>' + (isAdmin ? '<th class="text-end">মোট</th>' : '') + '<th></th>';
+    if (head) head.innerHTML = '<th>ওষুধ</th><th>দাম</th><th>স্টক</th><th></th>';
     body.innerHTML = sortedMeds.map(m => {
         const isMatch = medFilter && (`${m.name} ${m.generic} ${m.barcode}`).toLowerCase().includes(medFilter);
         const bd = medPriceBreakdown(m);
@@ -5952,7 +6556,6 @@ function renderMedicineStockTable(overrideQuery) {
             <td><strong>${m.name}</strong><br><small class="text-muted">${m.generic}</small>${exBadge}</td>
             <td><span class="fw-bold">${(Number(m.price) || 0).toFixed(2)} ৳</span> <small class="text-muted">/পাতা</small>${bd ? `<br><small class="text-muted">${bd}</small>` : ''}</td>
             <td>${isLowStock(m) ? `<span class="soft-badge soft-red">${m.stock} ⚠️</span>` : `<span class="soft-badge soft-green">${m.stock}</span>`}</td>
-            ${isAdmin ? `<td class="text-end fw-bold">${medStockValue(m).toLocaleString()} ৳</td>` : ''}
             <td class="text-end"><button class="btn btn-sm btn-outline-secondary py-0" onclick="quickAddMedById(${m.id})">+</button>${isAdmin ? ` <button class="btn btn-sm btn-outline-danger py-0" onclick="deleteMedicine(${m.id})" title="এই ওষুধটি স্টক থেকে মুছে দিন">🗑️</button>` : ''}</td>
         </tr>
     `}).join('');
@@ -5982,12 +6585,9 @@ function renderInventorySummary() {
     var isAdmin = currentUserRole === 'admin';
     var cfNote = cf !== 'ALL' ? '<br><small class="text-muted">কোম্পানি: ' + cf + '</small>' : '';
     var cards = ''
-        + '<div class="col-6 col-lg-3"><div class="kpi-card"><div class="kpi-label">মোট ওষুধ</div><div class="kpi-value num-font">' + t.types + ' টি</div><small class="text-muted">স্টকে আছে' + cfNote + '</small></div></div>'
-        + '<div class="col-6 col-lg-3"><div class="kpi-card"><div class="kpi-label">মোট স্টক</div><div class="kpi-value num-font">' + t.qty.toLocaleString() + ' পাতা</div><small class="text-muted">সব ওষুধ মিলিয়ে • ' + bx.boxes.toLocaleString() + ' বক্স আছে' + cfNote + '</small></div></div>'
-        + '<div class="col-6 col-lg-3"><div class="kpi-card" style="' + (t.low > 0 ? 'border-color:#fecaca;background:linear-gradient(180deg,#fff 0%,#fef2f2 100%);' : '') + '"><div class="kpi-label' + (t.low > 0 ? ' text-danger fw-bold' : '') + '">⚠️ কম স্টক</div><div class="kpi-value num-font' + (t.low > 0 ? ' text-danger' : '') + '">' + t.low + ' টি</div><small class="text-muted">সতর্ক সীমায় বা নিচে</small></div></div>';
-    if (isAdmin) {
-        cards += '<div class="col-6 col-lg-3"><div class="kpi-card" style="border-color:#bfdbfe;background:linear-gradient(180deg,#fff 0%,#eff6ff 100%);"><div class="kpi-label text-primary fw-bold">💰 মোট স্টক ভ্যালু</div><div class="kpi-value num-font text-primary">' + t.value.toLocaleString() + ' ৳</div><small class="text-muted">শুধু অ্যাডমিন দেখতে পায়</small></div></div>';
-    }
+        + '<div class="col-6 col-lg-4"><div class="kpi-card"><div class="kpi-label">মোট ওষুধ</div><div class="kpi-value num-font">' + t.types + ' টি</div><small class="text-muted">স্টকে আছে' + cfNote + '</small></div></div>'
+        + '<div class="col-6 col-lg-4"><div class="kpi-card"><div class="kpi-label">মোট স্টক</div><div class="kpi-value num-font">' + t.qty.toLocaleString() + ' পাতা</div><small class="text-muted">সব ওষুধ মিলিয়ে • ' + bx.boxes.toLocaleString() + ' বক্স আছে' + cfNote + '</small></div></div>'
+        + '<div class="col-12 col-lg-4"><div class="kpi-card" style="' + (t.low > 0 ? 'border-color:#fecaca;background:linear-gradient(180deg,#fff 0%,#fef2f2 100%);' : '') + '"><div class="kpi-label' + (t.low > 0 ? ' text-danger fw-bold' : '') + '">⚠️ কম স্টক</div><div class="kpi-value num-font' + (t.low > 0 ? ' text-danger' : '') + '">' + t.low + ' টি</div><small class="text-muted">সতর্ক সীমায় বা নিচে</small></div></div>';
     wrap.innerHTML = cards;
 }
 
@@ -6007,7 +6607,7 @@ function renderFullStockList() {
     var list = filteredMedicines();
     if (q) list = list.filter(function (m) { return (m.name + ' ' + m.generic + ' ' + m.barcode + ' ' + medCompanyName(m)).toLowerCase().indexOf(q) !== -1; });
     var sorted = sortWithSearchTop(list, q, function (m) { return m.name + ' ' + m.generic + ' ' + m.barcode; });
-    head.innerHTML = '<tr><th>#</th><th>ওষুধ</th><th>কোম্পানি</th><th>বারকোড</th><th>পাতা/বক্স</th><th>দাম</th>' + (isAdmin ? '<th class="text-end">স্টক ভ্যালু (৳)</th>' : '') + '<th>স্টক (পাতা)</th><th>মেয়াদ</th><th>অবস্থা</th>' + (isAdmin ? '<th></th>' : '') + '</tr>';
+    head.innerHTML = '<tr><th>#</th><th>ওষুধ</th><th>কোম্পানি</th><th>বারকোড</th><th>পাতা/বক্স</th><th>দাম</th><th>স্টক (পাতা)</th><th>মেয়াদ</th><th>অবস্থা</th>' + (isAdmin ? '<th></th>' : '') + '</tr>';
     body.innerHTML = sorted.map(function (m, i) {
         var mm = normalizeMedicine(m);
         var low = isLowStock(mm);
@@ -6025,42 +6625,148 @@ function renderFullStockList() {
             + '<td><small>' + (mm.barcode || '—') + '</small></td>'
             + '<td>' + (mm.stripsPerBox > 0 ? mm.stripsPerBox + ' পাতা' : '—') + '</td>'
             + '<td><span class="fw-bold">' + mm.price.toFixed(2) + ' ৳</span> <small class="text-muted">/পাতা</small>' + (bd ? '<br><small class="text-muted">' + bd + '</small>' : '') + '</td>'
-            + (isAdmin ? '<td class="text-end fw-bold">' + medStockValue(mm).toLocaleString() + ' ৳</td>' : '')
             + '<td>' + (low ? '<span class="soft-badge soft-red">' + mm.stock + '</span>' : '<span class="soft-badge soft-green">' + mm.stock + '</span>') + (mm.stripsPerBox > 0 ? '<br><small class="text-muted">' + medBoxText(mm) + '</small>' : '') + '</td>'
             + '<td><small>' + (mm.expiry || '—') + '</small></td>'
             + '<td>' + status.join(' ') + '</td>'
             + (isAdmin ? '<td class="text-end"><button type="button" class="btn btn-sm btn-outline-danger py-0" onclick="deleteMedicine(' + mm.id + ')" title="এই ওষুধটি স্টক থেকে মুছে দিন">🗑️</button></td>' : '')
             + '</tr>';
-    }).join('') || '<tr><td colspan="' + (isAdmin ? 11 : 10) + '" class="text-center text-muted py-3">কোনো ওষুধ পাওয়া যায়নি</td></tr>';
+    }).join('') || '<tr><td colspan="' + (isAdmin ? 10 : 9) + '" class="text-center text-muted py-3">কোনো ওষুধ পাওয়া যায়নি</td></tr>';
     var t = stockTotals(list);
     var cnt = document.getElementById('inv-full-list-count');
-    if (cnt) cnt.innerText = 'মোট ' + t.types + ' টি ওষুধ • স্টক ' + t.qty.toLocaleString() + ' পাতা • কম স্টক ' + t.low + ' টি' + (isAdmin ? ' • মোট স্টক ভ্যালু ' + t.value.toLocaleString() + ' ৳' : '');
+    if (cnt) cnt.innerText = 'মোট ' + t.types + ' টি ওষুধ • স্টক ' + t.qty.toLocaleString() + ' পাতা • কম স্টক ' + t.low + ' টি';
+}
+
+let customOrderItems = JSON.parse(localStorage.getItem('erp_v16_custom_orders') || '[]');
+let orderUnitMap = JSON.parse(localStorage.getItem('erp_v16_order_units') || '{}');
+let orderDismissedIds = [];
+
+function getCombinedOrderItems() {
+    const combined = [];
+    const seenKeys = {};
+
+    lowStockMeds().forEach(function (m) {
+        if (orderDismissedIds.includes(m.id)) return;
+        const mm = normalizeMedicine(m);
+        const sug = suggestedOrderQty(mm);
+        const curQty = (window.__orderQty && window.__orderQty[mm.id] != null) ? window.__orderQty[mm.id] : sug;
+        const unit = orderUnitMap['m_' + mm.id] || (mm.stripsPerBox > 0 ? 'বক্স' : 'পাতা');
+        seenKeys[mm.name.toLowerCase()] = true;
+        combined.push({
+            key: 'm_' + mm.id,
+            medId: mm.id,
+            isCustom: false,
+            name: mm.name,
+            generic: mm.generic || '',
+            company: medCompanyName(mm),
+            barcode: mm.barcode || '—',
+            stock: mm.stock,
+            qty: curQty,
+            unit: unit
+        });
+    });
+
+    customOrderItems.forEach(function (ci) {
+        const med = medicines.find(m => m.name.toLowerCase() === (ci.name || '').toLowerCase());
+        combined.push({
+            key: 'c_' + ci.id,
+            customId: ci.id,
+            isCustom: true,
+            name: ci.name,
+            generic: med ? (med.generic || '') : '',
+            company: ci.company || (med ? medCompanyName(med) : '—'),
+            barcode: med ? (med.barcode || '—') : '—',
+            stock: med ? normalizeMedicine(med).stock : '—',
+            qty: Number(ci.qty) || 1,
+            unit: ci.unit || 'বক্স'
+        });
+    });
+    return combined;
+}
+
+function addManualOrderItem() {
+    const nameEl = document.getElementById('order-add-med-name');
+    const compEl = document.getElementById('order-add-company');
+    const qtyEl = document.getElementById('order-add-qty');
+    const unitEl = document.getElementById('order-add-unit');
+    const name = (nameEl?.value || '').trim();
+    if (!name) return;
+    const qty = Math.max(1, Number(qtyEl?.value) || 1);
+    const unit = unitEl?.value || 'বক্স';
+    const med = medicines.find(m => m.name.toLowerCase() === name.toLowerCase() || m.barcode === name);
+    const finalName = med ? med.name : name;
+    const company = (compEl?.value || '').trim() || (med ? medCompanyName(med) : '');
+
+    const existing = customOrderItems.find(x => x.name.toLowerCase() === finalName.toLowerCase() && x.unit === unit);
+    if (existing) {
+        existing.qty = Number(existing.qty || 0) + qty;
+    } else {
+        customOrderItems.push({ id: Date.now(), name: finalName, company, qty, unit });
+    }
+    localStorage.setItem('erp_v16_custom_orders', JSON.stringify(customOrderItems));
+    if (nameEl) nameEl.value = '';
+    if (compEl) compEl.value = '';
+    renderOrderList();
+}
+
+function updateOrderItemQty(key, val) {
+    const qty = Math.max(1, Number(val) || 1);
+    if (key.startsWith('c_')) {
+        const cid = Number(key.slice(2));
+        const it = customOrderItems.find(x => x.id === cid);
+        if (it) { it.qty = qty; localStorage.setItem('erp_v16_custom_orders', JSON.stringify(customOrderItems)); }
+    } else {
+        const mid = Number(key.slice(2));
+        window.__orderQty = window.__orderQty || {};
+        window.__orderQty[mid] = qty;
+    }
+}
+
+function updateOrderItemUnit(key, unit) {
+    if (key.startsWith('c_')) {
+        const cid = Number(key.slice(2));
+        const it = customOrderItems.find(x => x.id === cid);
+        if (it) { it.unit = unit; localStorage.setItem('erp_v16_custom_orders', JSON.stringify(customOrderItems)); }
+    } else {
+        orderUnitMap[key] = unit;
+        localStorage.setItem('erp_v16_order_units', JSON.stringify(orderUnitMap));
+    }
+}
+
+function removeOrderItem(key) {
+    if (key.startsWith('c_')) {
+        const cid = Number(key.slice(2));
+        customOrderItems = customOrderItems.filter(x => x.id !== cid);
+        localStorage.setItem('erp_v16_custom_orders', JSON.stringify(customOrderItems));
+    } else {
+        const mid = Number(key.slice(2));
+        if (!orderDismissedIds.includes(mid)) orderDismissedIds.push(mid);
+    }
+    renderOrderList();
 }
 
 function renderOrderList() {
     var body = document.getElementById('inv-order-body');
     if (!body) return;
-    var list = lowStockMeds();
-    body.innerHTML = list.map(function (m, i) {
-        var mm = normalizeMedicine(m);
-        var short = Math.max(mm.lowStockLimit - mm.stock, 0);
-        var sug = suggestedOrderQty(mm);
-        var curQty = (window.__orderQty && window.__orderQty[mm.id] != null) ? window.__orderQty[mm.id] : sug;
+    var list = getCombinedOrderItems();
+    body.innerHTML = list.map(function (it, i) {
         return '<tr>'
             + '<td>' + (i + 1) + '</td>'
-            + '<td><strong>' + mm.name + '</strong><br><small class="text-muted">' + (mm.generic || '') + '</small></td>'
-            + '<td><small>' + medCompanyName(mm) + '</small></td>'
-            + '<td><small>' + (mm.barcode || '—') + '</small></td>'
-            + '<td><span class="soft-badge soft-red">' + mm.stock + ' পাতা</span></td>'
-            + '<td>' + mm.lowStockLimit + ' পাতা</td>'
-            + '<td class="fw-bold text-danger">' + short + ' পাতা</td>'
-            + '<td><input type="number" id="order-qty-' + mm.id + '" class="form-control form-control-sm fw-bold text-center" style="width:90px;" value="' + curQty + '" min="1" onchange="window.__orderQty = window.__orderQty || {}; window.__orderQty[' + mm.id + '] = Number(this.value) || ' + sug + ';"></td>'
+            + '<td><strong>' + it.name + '</strong>' + (it.generic ? '<br><small class="text-muted">' + it.generic + '</small>' : '') + (it.isCustom ? ' <span class="soft-badge soft-blue">ম্যানুয়াল</span>' : ' <span class="soft-badge soft-red">কম স্টক</span>') + '</td>'
+            + '<td><small>' + (it.company || '—') + '</small></td>'
+            + '<td><small>' + (it.barcode || '—') + '</small></td>'
+            + '<td>' + (it.stock === '—' ? '<span class="text-muted">—</span>' : '<span class="soft-badge soft-slate">' + it.stock + ' পাতা</span>') + '</td>'
+            + '<td><input type="number" class="form-control form-control-sm fw-bold text-center" style="width:85px;" value="' + it.qty + '" min="1" onchange="updateOrderItemQty(\'' + it.key + '\', this.value)"></td>'
+            + '<td><select class="form-select form-select-sm fw-semibold" style="width:105px;" onchange="updateOrderItemUnit(\'' + it.key + '\', this.value)">'
+            + '<option value="বক্স"' + (it.unit === 'বক্স' ? ' selected' : '') + '>📦 বক্স</option>'
+            + '<option value="পাতা"' + (it.unit === 'পাতা' ? ' selected' : '') + '>💊 পাতা</option>'
+            + '</select></td>'
+            + '<td class="text-end no-print-zone"><button type="button" class="btn btn-sm btn-outline-danger py-0 px-1" onclick="removeOrderItem(\'' + it.key + '\')" title="অর্ডার তালিকা থেকে সরান">✕</button></td>'
             + '</tr>';
-    }).join('') || '<tr><td colspan="8" class="text-center text-success fw-bold py-3">✓ সব ওষুধের স্টক ঠিক আছে — অর্ডার দেওয়ার মতো কিছু নেই</td></tr>';
+    }).join('') || '<tr><td colspan="8" class="text-center text-muted py-3">অর্ডার লিস্ট খালি — উপরের ফর্ম থেকে যেকোনো ওষুধ বক্স বা পাতা হিসেবে যোগ করুন</td></tr>';
     var cnt = document.getElementById('inv-order-count');
     if (cnt) {
         var cf = invCompanyFilter();
-        cnt.innerText = list.length ? list.length + ' টি ওষুধ অর্ডার দিতে হবে' + (cf !== 'ALL' ? ' — কোম্পানি: ' + cf : '') : 'কম স্টকের কোনো ওষুধ নেই।';
+        cnt.innerText = list.length ? 'মোট ' + list.length + ' টি ওষুধ অর্ডার লিস্টে আছে' + (cf !== 'ALL' ? ' — কোম্পানি: ' + cf : '') : 'অর্ডার তালিকায় কোনো ওষুধ নেই।';
     }
 }
 
@@ -6117,31 +6823,37 @@ function exportStockCsv() {
     var fname = cf !== 'ALL' ? 'stock-list-' + cf.replace(/[^A-Za-z0-9]+/g, '-') + '-' + todayStamp() + '.csv' : 'stock-list-' + todayStamp() + '.csv';
     downloadCsvFile(fname, headers, rows);
 }
-function exportOrderCsv() {
-    var headers = ['ক্রমিক', 'ওষুধের নাম', 'কোম্পানি', 'বারকোড', 'বর্তমান স্টক (পাতা)', 'সতর্ক সীমা (পাতা)', 'কম আছে (পাতা)', 'অর্ডার করবেন (পাতা)'];
-    var rows = lowStockMeds().map(function (m, i) {
-        var mm = normalizeMedicine(m);
-        return [i + 1, mm.name, medCompanyName(mm), mm.barcode || '', mm.stock, mm.lowStockLimit, Math.max(mm.lowStockLimit - mm.stock, 0), orderQtyFor(mm)];
+function exportOrderExcel() {
+    var headers = ['ক্রমিক', 'ওষুধের নাম', 'কোম্পানি', 'বারকোড', 'বর্তমান স্টক (পাতা)', 'অর্ডার পরিমাণ', 'ইউনিট (বক্স/পাতা)'];
+    var list = getCombinedOrderItems();
+    var rows = list.map(function (it, i) {
+        return [i + 1, it.name, it.company || '', it.barcode || '', it.stock === '—' ? '' : it.stock, it.qty, it.unit];
     });
     var cf = invCompanyFilter();
-    var fname = cf !== 'ALL' ? 'low-stock-order-' + cf.replace(/[^A-Za-z0-9]+/g, '-') + '-' + todayStamp() + '.csv' : 'low-stock-order-' + todayStamp() + '.csv';
-    downloadCsvFile(fname, headers, rows);
+    var base = cf !== 'ALL' ? 'medicine-order-' + cf.replace(/[^A-Za-z0-9]+/g, '-') + '-' + todayStamp() : 'medicine-order-' + todayStamp();
+    if (window.XLSX && window.XLSX.utils) {
+        var ws = window.XLSX.utils.aoa_to_sheet([headers].concat(rows));
+        var wb = window.XLSX.utils.book_new();
+        window.XLSX.utils.book_append_sheet(wb, ws, 'MedicineOrder');
+        window.XLSX.writeFile(wb, base + '.xlsx');
+        return;
+    }
+    downloadCsvFile(base + '.csv', headers, rows);
 }
+function exportOrderCsv() { exportOrderExcel(); }
 function stockPrintTableHtml(isOrder) {
-    var isAdmin = currentUserRole === 'admin';
     var cf = invCompanyFilter();
     var dateStr = new Date().toLocaleDateString('bn-BD', { day: 'numeric', month: 'long', year: 'numeric' });
     var head = '<div style="display:flex;justify-content:space-between;border-bottom:2px solid #0f172a;padding-bottom:8px;margin-bottom:12px;">'
         + '<div><div style="font-weight:800;font-size:17px;">' + clinicBrand.name + '</div><div style="font-size:12px;color:#475569;">' + clinicBrand.address + ' | ' + clinicBrand.phone + '</div></div>'
         + '<div style="text-align:right;font-size:12px;">তারিখ: ' + dateStr + (cf !== 'ALL' ? '<br>কোম্পানি: ' + cf : '') + '</div></div>';
     if (isOrder) {
-        var list = lowStockMeds();
-        var rows = list.map(function (m, i) {
-            var mm = normalizeMedicine(m);
-            return '<tr><td>' + (i + 1) + '</td><td><strong>' + mm.name + '</strong></td><td>' + medCompanyName(mm) + '</td><td>' + (mm.barcode || '—') + '</td><td>' + mm.stock + '</td><td>' + mm.lowStockLimit + '</td><td>' + Math.max(mm.lowStockLimit - mm.stock, 0) + '</td><td><strong>' + orderQtyFor(mm) + '</strong></td></tr>';
-        }).join('') || '<tr><td colspan="8" style="text-align:center;padding:12px;">সব ওষুধের স্টক ঠিক আছে — অর্ডার দেওয়ার মতো কিছু নেই</td></tr>';
-        return head + '<h5 style="font-weight:800;margin-bottom:10px;">⚠️ কম স্টকের অর্ডার লিস্ট</h5>'
-            + '<table class="table table-bordered table-sm" style="font-size:13px;"><thead><tr><th>#</th><th>ওষুধ</th><th>কোম্পানি</th><th>বারকোড</th><th>বর্তমান স্টক</th><th>সতর্ক সীমা</th><th>কম আছে</th><th>অর্ডার (পাতা)</th></tr></thead><tbody>' + rows + '</tbody></table>'
+        var list = getCombinedOrderItems();
+        var rows = list.map(function (it, i) {
+            return '<tr><td>' + (i + 1) + '</td><td><strong>' + it.name + '</strong></td><td>' + (it.company || '—') + '</td><td>' + (it.barcode || '—') + '</td><td>' + (it.stock === '—' ? '—' : it.stock + ' পাতা') + '</td><td><strong>' + it.qty + ' ' + it.unit + '</strong></td></tr>';
+        }).join('') || '<tr><td colspan="6" style="text-align:center;padding:12px;">অর্ডার লিস্ট খালি</td></tr>';
+        return head + '<h5 style="font-weight:800;margin-bottom:10px;">📦 ওষুধ অর্ডার লিস্ট (বক্স / পাতা)</h5>'
+            + '<table class="table table-bordered table-sm" style="font-size:13px;"><thead><tr><th>#</th><th>ওষুধ</th><th>কোম্পানি</th><th>বারকোড</th><th>বর্তমান স্টক</th><th>অর্ডার পরিমাণ</th></tr></thead><tbody>' + rows + '</tbody></table>'
             + '<div style="margin-top:18px;font-size:12.5px;">অর্ডার দিয়েছেন: _____________ &nbsp;&nbsp; স্বাক্ষর: _____________</div>';
     }
     var list2 = stockListRows();
@@ -6149,12 +6861,12 @@ function stockPrintTableHtml(isOrder) {
         var mm = normalizeMedicine(m);
         var exSt = medExpiryStatus(mm);
         var st = isLowStock(mm) ? 'কম স্টক' : (exSt === 'expired' ? 'মেয়াদ শেষ' : (exSt === 'soon' ? 'মেয়াদ শেষ হচ্ছে' : 'ঠিক আছে'));
-        return '<tr><td>' + (i + 1) + '</td><td><strong>' + mm.name + '</strong><br><small>' + (mm.generic || '') + '</small></td><td>' + medCompanyName(mm) + '</td><td>' + (mm.barcode || '—') + '</td><td>' + (mm.stripsPerBox > 0 ? mm.stripsPerBox : '—') + '</td><td>' + mm.price.toFixed(2) + ' ৳</td>' + (isAdmin ? '<td><strong>' + medStockValue(mm).toLocaleString() + ' ৳</strong></td>' : '') + '<td>' + mm.stock + '</td><td>' + (mm.expiry || '—') + '</td><td>' + st + '</td></tr>';
-    }).join('') || '<tr><td colspan="10" style="text-align:center;padding:12px;">কোনো ওষুধ পাওয়া যায়নি</td></tr>';
+        return '<tr><td>' + (i + 1) + '</td><td><strong>' + mm.name + '</strong><br><small>' + (mm.generic || '') + '</small></td><td>' + medCompanyName(mm) + '</td><td>' + (mm.barcode || '—') + '</td><td>' + (mm.stripsPerBox > 0 ? mm.stripsPerBox : '—') + '</td><td>' + mm.price.toFixed(2) + ' ৳</td><td>' + mm.stock + '</td><td>' + (mm.expiry || '—') + '</td><td>' + st + '</td></tr>';
+    }).join('') || '<tr><td colspan="9" class="text-center text-muted py-3">কোনো ওষুধ পাওয়া যায়নি</td></tr>';
     var t = stockTotals(list2);
-    var foot = '<div style="margin-top:10px;font-size:13.5px;"><strong>মোট ওষুধ:</strong> ' + t.types + ' টি &nbsp;•&nbsp; <strong>মোট স্টক:</strong> ' + t.qty.toLocaleString() + ' পাতা &nbsp;•&nbsp; <strong>কম স্টক:</strong> ' + t.low + ' টি' + (isAdmin ? ' &nbsp;•&nbsp; <strong>মোট স্টক ভ্যালু:</strong> ' + t.value.toLocaleString() + ' ৳' : '') + '</div>';
+    var foot = '<div style="margin-top:10px;font-size:13.5px;"><strong>মোট ওষুধ:</strong> ' + t.types + ' টি &nbsp;•&nbsp; <strong>মোট স্টক:</strong> ' + t.qty.toLocaleString() + ' পাতা &nbsp;•&nbsp; <strong>কম স্টক:</strong> ' + t.low + ' টি</div>';
     return head + '<h5 style="font-weight:800;margin-bottom:10px;">📋 সব ওষুধের তালিকা</h5>'
-        + '<table class="table table-bordered table-sm" style="font-size:13px;"><thead><tr><th>#</th><th>ওষুধ</th><th>কোম্পানি</th><th>বারকোড</th><th>পাতা/বক্স</th><th>দাম /পাতা</th>' + (isAdmin ? '<th>স্টক ভ্যালু (৳)</th>' : '') + '<th>স্টক</th><th>মেয়াদ</th><th>অবস্থা</th></tr></thead><tbody>' + rows2 + '</tbody></table>' + foot;
+        + '<table class="table table-bordered table-sm" style="font-size:13px;"><thead><tr><th>#</th><th>ওষুধ</th><th>কোম্পানি</th><th>বারকোড</th><th>পাতা/বক্স</th><th>দাম /পাতা</th><th>স্টক</th><th>মেয়াদ</th><th>অবস্থা</th></tr></thead><tbody>' + rows2 + '</tbody></table>' + foot;
 }
 function printStockList() {
     document.getElementById('stock-print-content').innerHTML = stockPrintTableHtml(false);
@@ -6219,15 +6931,14 @@ function renderPosStockSummary() {
     var el = document.getElementById('pos-stock-summary');
     if (!el) return;
     var b = stockBoxes(medicines);
-    var isAdmin = currentUserRole === 'admin';
     var txt = 'মোট ' + b.qty.toLocaleString() + ' পাতা • ' + b.boxes.toLocaleString() + ' বক্স আছে' + (b.remStrips > 0 ? ' + ' + b.remStrips + ' পাতা' : '');
     if (b.unknown > 0) txt += ' <span class="text-muted">(বক্স হিসাব শুধু পাতা/বক্স জানা ওষুধের)</span>';
-    if (isAdmin) { var t = stockTotals(medicines); txt += ' • <strong class="text-primary">ভ্যালু ' + t.value.toLocaleString() + ' ৳</strong>'; }
     el.innerHTML = txt;
 }
 
 function addSearchedMedToCart() {
     const typedName = document.getElementById('pos-search-med').value.trim();
+    const unit = document.getElementById('pos-sell-unit')?.value || 'strip';
     const unitPrice = Number(document.getElementById('pos-unit-price').value) || 1;
     const qty = Number(document.getElementById('pos-qty').value) || 1;
 
@@ -6241,22 +6952,25 @@ function addSearchedMedToCart() {
             name: typedName,
             generic: 'Medicine',
             company: 'Pharma',
-            price: unitPrice,
+            price: unit === 'pcs' ? +(unitPrice * 10).toFixed(2) : unitPrice,
+            pricePerPiece: unit === 'pcs' ? unitPrice : 0,
             stock: 500,
             expiry: '2028-12-31'
         };
         medicines.push(normalizeMedicine(med));
     }
 
-    const existing = posCart.find(c => c.name.toLowerCase() === med.name.toLowerCase());
+    const pps = getMedPcsPerStrip(med);
+    const existing = posCart.find(c => c.name.toLowerCase() === med.name.toLowerCase() && (c.unit || 'strip') === unit);
     if (existing) {
         existing.qty += qty;
         existing.price = unitPrice;
     } else {
-        posCart.push({ id: med.id, barcode: med.barcode, name: med.name, price: unitPrice, qty });
+        posCart.push({ id: med.id, barcode: med.barcode, name: med.name, price: unitPrice, qty, unit, pcsPerStrip: pps });
     }
 
     document.getElementById('pos-search-med').value = '';
+    updatePosLiveStockBadge(null);
     saveState();
 }
 
@@ -6267,9 +6981,13 @@ function scanPosBarcode(code) {
     if (!med) {
         document.getElementById('pos-search-med').value = clean;
     } else {
-        const existing = posCart.find(c => c.id === med.id);
+        const unit = document.getElementById('pos-sell-unit')?.value || 'strip';
+        const pps = getMedPcsPerStrip(med);
+        const price = unit === 'pcs' ? getMedPiecePrice(med) : med.price;
+        const existing = posCart.find(c => c.id === med.id && (c.unit || 'strip') === unit);
         if (existing) existing.qty += 1;
-        else posCart.push({ id: med.id, barcode: med.barcode, name: med.name, price: med.price, qty: 10 });
+        else posCart.push({ id: med.id, barcode: med.barcode, name: med.name, price, qty: unit === 'pcs' ? 5 : 1, unit, pcsPerStrip: pps });
+        updatePosLiveStockBadge(med);
         renderPosCart();
     }
     document.getElementById('pos-barcode-input').value = '';
@@ -6280,9 +6998,25 @@ function simulatePosScan(code) { scanPosBarcode(code); }
 function quickAddMedById(medId) {
     const med = medicines.find(m => m.id === medId);
     if (!med) return;
-    const existing = posCart.find(c => c.id === med.id);
-    if (existing) existing.qty += 5;
-    else posCart.push({ id: med.id, barcode: med.barcode, name: med.name, price: med.price, qty: 10 });
+    const unit = document.getElementById('pos-sell-unit')?.value || 'strip';
+    const pps = getMedPcsPerStrip(med);
+    const price = unit === 'pcs' ? getMedPiecePrice(med) : med.price;
+    const existing = posCart.find(c => c.id === med.id && (c.unit || 'strip') === unit);
+    if (existing) existing.qty += (unit === 'pcs' ? 5 : 1);
+    else posCart.push({ id: med.id, barcode: med.barcode, name: med.name, price, qty: unit === 'pcs' ? 5 : 1, unit, pcsPerStrip: pps });
+    updatePosLiveStockBadge(med);
+    renderPosCart();
+}
+
+function updateCartUnit(idx, newUnit) {
+    const item = posCart[idx];
+    if (!item) return;
+    item.unit = newUnit;
+    const med = medicines.find(m => m.id === item.id || m.name.toLowerCase() === item.name.toLowerCase());
+    if (med) {
+        item.pcsPerStrip = getMedPcsPerStrip(med);
+        item.price = newUnit === 'pcs' ? getMedPiecePrice(med) : (Number(med.price) || item.price);
+    }
     renderPosCart();
 }
 
@@ -6313,11 +7047,27 @@ function renderPosCart() {
     document.getElementById('pos-cart-body').innerHTML = posCart.map((c, idx) => {
         const sub = +(c.price * c.qty).toFixed(2);
         subtotal += sub;
+        const unit = c.unit || 'strip';
+        const med = medicines.find(m => m.id === c.id || m.name.toLowerCase() === c.name.toLowerCase());
+        const pps = med ? getMedPcsPerStrip(med) : (c.pcsPerStrip || 10);
+        const stockStrips = med ? Number(med.stock) : null;
+        const stockPcs = stockStrips !== null ? Math.round(stockStrips * pps) : null;
+        const stockBadge = stockStrips !== null
+            ? `<div style="font-size:11px;" class="${stockStrips <= 0 ? 'text-danger fw-bold' : (isLowStock(med) ? 'text-warning fw-semibold' : 'text-muted')}">স্টক: ${stockStrips.toFixed(stockStrips % 1 ? 1 : 0)} পাতা (${stockPcs} পিস)</div>`
+            : '';
         return `
             <tr>
                 <td>${idx + 1}</td>
-                <td><strong>${c.name}</strong></td>
-                <td><input type="number" class="form-control form-control-sm fw-bold text-center" value="${c.qty}" min="1" onchange="updateCartQty(${idx}, this.value)"></td>
+                <td><strong>${c.name}</strong>${stockBadge}</td>
+                <td>
+                    <div class="input-group input-group-sm">
+                        <input type="number" class="form-control form-control-sm fw-bold text-center px-1" value="${c.qty}" min="1" onchange="updateCartQty(${idx}, this.value)">
+                        <select class="form-select form-select-sm px-1" style="max-width:62px;" onchange="updateCartUnit(${idx}, this.value)">
+                            <option value="strip" ${unit === 'strip' ? 'selected' : ''}>পাতা</option>
+                            <option value="pcs" ${unit === 'pcs' ? 'selected' : ''}>পিস</option>
+                        </select>
+                    </div>
+                </td>
                 <td><input type="number" step="0.01" class="form-control form-control-sm text-center" value="${c.price}" onchange="updateCartPrice(${idx}, this.value)"></td>
                 <td class="fw-bold">${sub} ৳</td>
                 <td class="text-end"><button class="btn btn-sm btn-outline-secondary py-0 px-2" onclick="removeCartItem(${idx})">×</button></td>
@@ -6337,12 +7087,18 @@ function checkoutPosCart() {
     const summaryItems = [];
     const detailedItems = [];
     posCart.forEach(item => {
+        const unit = item.unit || 'strip';
         const med = medicines.find(m => m.id === item.id);
-        if (med) med.stock = Math.max(0, med.stock - item.qty);
+        const pps = med ? getMedPcsPerStrip(med) : (item.pcsPerStrip || 10);
+        if (med) {
+            const deductStrips = unit === 'pcs' ? +(item.qty / pps).toFixed(2) : item.qty;
+            med.stock = +Math.max(0, med.stock - deductStrips).toFixed(2);
+        }
         const sub = +(item.price * item.qty).toFixed(2);
         subtotal += sub;
-        summaryItems.push(`${item.name} x${item.qty}`);
-        detailedItems.push({ name: item.name, qty: item.qty, price: item.price, sub });
+        const unitLabel = unit === 'pcs' ? 'পিস' : 'পাতা';
+        summaryItems.push(`${item.name} x${item.qty} ${unitLabel}`);
+        detailedItems.push({ name: item.name, qty: item.qty, unit: unitLabel, price: item.price, sub });
     });
     const disc = Number(document.getElementById('pos-discount')?.value) || 0;
     const netTotal = +Math.max(0, subtotal - disc).toFixed(2);
@@ -6423,7 +7179,7 @@ function renderPharmA4Sheet() {
         ? s.items.map((it, idx) => `
             <tr>
                 <td>${idx + 1}</td>
-                <td><strong>${it.name}</strong> <small class="text-muted">(${it.qty} × ${it.price}৳)</small></td>
+                <td><strong>${it.name}</strong> <small class="text-muted">(${it.qty}${it.unit ? ' ' + it.unit : ''} × ${it.price}৳)</small></td>
                 <td class="text-end fw-bold">${it.sub} ৳</td>
             </tr>
         `).join('')
@@ -7031,6 +7787,10 @@ function renderAll() {
         });
     });
     labReports.forEach(l => {
+        const refAmt = Number(l.refundAmount) || 0;
+        const refTag = refAmt > 0
+            ? ` <span class="soft-badge soft-red">রিটার্ন −${refAmt.toLocaleString()}৳</span>`
+            : '';
         unifiedIncomes.push({
             cat: 'LAB',
             src: 'lab',
@@ -7038,8 +7798,8 @@ function renderAll() {
             methodKey: l.isDue ? 'বকেয়া' : (l.method || 'Cash'),
             badge: `<span class="soft-badge" style="background:var(--violet-soft);color:var(--violet);">ল্যাব</span>`,
             ref: `${l.id}`,
-            desc: `<strong>${l.patientName || l.patient}</strong> <small class="text-muted">(${l.test})</small>`,
-            method: l.isDue ? '<span class="text-danger">বকেয়া</span>' : l.method,
+            desc: `<strong>${l.patientName || l.patient}</strong> <small class="text-muted">(${l.test})</small>${refTag}`,
+            method: l.isDue ? '<span class="text-danger">বকেয়া</span>' : (l.refunded ? '<span class="text-danger">রিটার্নড</span>' : l.method),
             amount: Number(l.fee)
         });
     });
@@ -7164,7 +7924,7 @@ function renderAll() {
     const activeBookedBeds = beds.filter(b => b.status === 'Booked');
     document.getElementById('active-ipd-patients-body').innerHTML = activeBookedBeds.map(b => `
         <tr>
-            <td><small class="text-muted">${erpShowDate(b.admitDate)}</small></td>
+            <td><small class="text-muted">${erpShowDate(b.admitDate)}${b.admitTime ? '<br>🕒 ' + erpFmtTime12(b.admitTime) : ''}</small></td>
             <td><strong>${b.name}</strong><br><small class="text-muted">${FLOOR_BN[b.floor] || b.floor}</small></td>
             <td><span class="soft-badge soft-slate">${b.type}</span></td>
             <td><strong>${b.patient}</strong> ${b.isOt ? `<span class="soft-badge soft-red">🔪 OT: ${b.otProcedure || 'Surgery'}</span>` : ''}</td>
@@ -7196,10 +7956,10 @@ function renderAll() {
         return `
         <tr>
             <td><span class="soft-badge soft-slate">${d.disNo}</span></td>
-            <td><small>${erpShowDate(d.date || d.dateTime)}</small></td>
+            <td><small>${erpShowDate(d.dateTime || d.date)}</small>${d.admitDate ? `<br><small class="text-muted" style="font-size:11px;">ভর্তি: ${erpShowDate(d.admitDate)}${d.admitTime ? ' ' + erpFmtTime12(d.admitTime) : ''}</small>` : ''}</td>
             <td><strong>${d.patient}</strong></td>
             <td>${d.cabin}</td>
-            <td>${d.days} দিন</td>
+            <td>${d.days} দিন${d.stayDuration ? `<br><small class="text-primary">${d.stayDuration}</small>` : ''}</td>
             <td class="fw-semibold num-font">${Number(d.totalCleared || 0).toLocaleString()} ৳</td>
             <td class="fw-bold text-success num-font">${paidNowDisp.toLocaleString()} ৳ <small class="text-muted">(${d.method})</small></td>
             <td><span class="soft-badge soft-green">✓ পরিশোধিত</span></td>
@@ -7278,31 +8038,47 @@ function renderAll() {
     const patOptions = patients.slice().reverse().map(p => `<option value="${p.name}|${p.age} Yrs (${p.gender})|${p.doctor}">${p.serial} — ${p.name}</option>`).join('');
     document.getElementById('rx-patient').innerHTML = patOptions;
 
+    // ডাক্তার-ভিত্তিক সিরিয়াল বোর্ড আপডেট
+    renderDocWiseSerialBoard();
+
     // ফোন সিরিয়াল তালিকা
     const phonePatients = patients.filter(p => p.bookingType === 'Phone' || p.serial.startsWith('PHN'));
+    const phnActiveCount = phonePatients.filter(p => p.status !== 'Cancelled').length;
     const phnBadge = document.getElementById('phone-serial-count-badge');
-    if (phnBadge) phnBadge.innerText = `${phonePatients.length} টি সিরিয়াল`;
+    if (phnBadge) phnBadge.innerText = `${phnActiveCount} টি সক্রিয় সিরিয়াল`;
     const phnBody = document.getElementById('phone-serial-list-body');
     if (phnBody) {
-        phnBody.innerHTML = phonePatients.slice().reverse().map(p => `
-            <tr>
+        phnBody.innerHTML = phonePatients.slice().reverse().map(p => {
+            const isCancelled = p.status === 'Cancelled';
+            const refAmt = Number(p.refundAmount) || 0;
+            return `
+            <tr class="${isCancelled ? 'table-danger text-muted' : ''}">
                 <td><small>${erpShowDate(p.date)}</small></td>
-                <td><span class="soft-badge soft-amber">📞 ${p.serial}</span></td>
-                <td><strong>${p.name}</strong></td>
+                <td><span class="soft-badge ${isCancelled ? 'soft-red' : 'soft-amber'}">📞 ${p.serial}</span></td>
+                <td><strong class="${isCancelled ? 'text-decoration-line-through' : ''}">${p.name}</strong></td>
                 <td>${p.phone}</td>
                 <td><small>${p.doctor.split('(')[0]}</small></td>
                 <td>
-                    ${p.status === 'Phone Booked'
-                        ? `<span class="soft-badge soft-red">বকেয়া ${p.visitFeeDue || 700} ৳</span>`
-                        : `<span class="soft-badge soft-green">পরিশোধিত</span>`}
+                    ${isCancelled
+                        ? `<span class="soft-badge soft-red">✕ বাতিল${refAmt > 0 ? ' (রিটার্ন ' + refAmt + '৳)' : ''}</span>`
+                        : (p.status === 'Phone Booked'
+                            ? `<span class="soft-badge soft-red">বকেয়া ${p.visitFeeDue || 700} ৳</span>`
+                            : `<span class="soft-badge soft-green">পরিশোধিত (${p.paid}৳)</span>`)}
                 </td>
                 <td class="text-end">
-                    ${p.status === 'Phone Booked'
-                        ? `<button class="btn btn-sm btn-primary py-0" onclick="confirmPhoneSerialArrival('${p.uid}')">✓ ফি গ্রহণ</button>`
-                        : `<span class="text-success small fw-bold">✓ সম্পন্ন</span>`}
+                    <div class="d-inline-flex gap-1">
+                        ${!isCancelled && p.status === 'Phone Booked'
+                            ? `<button class="btn btn-sm btn-primary py-0 px-2" onclick="confirmPhoneSerialArrival('${p.uid}')">✓ ফি গ্রহণ</button>`
+                            : ''}
+                        ${!isCancelled
+                            ? `<button class="btn btn-sm btn-outline-danger py-0 px-2" onclick="cancelOrRefundPatientSerial('${p.uid}')" title="সিরিয়াল বাতিল / টাকা ফেরত">${Number(p.paid) > 0 ? '💸 বাতিল ও রিফান্ড' : '✕ বাতিল'}</button>`
+                            : ''}
+                        <button class="btn btn-sm btn-outline-secondary py-0 px-1" onclick="deletePatientSerial('${p.uid}')" title="তালিকা থেকে মুছে ফেলুন">🗑️</button>
+                    </div>
                 </td>
             </tr>
-        `).join('') || `<tr><td colspan="7" class="text-center text-muted py-2">কোনো অগ্রিম সিরিয়াল নেই</td></tr>`;
+        `;
+        }).join('') || `<tr><td colspan="7" class="text-center text-muted py-2">কোনো অগ্রিম সিরিয়াল নেই</td></tr>`;
     }
 
     // সকল রোগীর হিস্ট্রি
@@ -7318,28 +8094,35 @@ function renderAll() {
         const activeBed = beds.find(b => b.status === 'Booked' && (b.id === p.bedId || b.patient === p.name));
         const patLabs = labReports.filter(l => (l.patientName || l.patient).toLowerCase().includes(p.name.toLowerCase()));
         const patMeds = pharmacySales.filter(s => (s.patientName || s.customer).toLowerCase().includes(p.name.toLowerCase()));
+        const isCancelled = p.status === 'Cancelled';
+        const refAmt = Number(p.refundAmount) || 0;
 
         return `
-            <tr class="${isMatched ? 'table-warning' : ''}">
-                <td><span class="soft-badge soft-slate">${p.serial}</span><br><small class="text-muted">${erpShowDate(p.date)}</small></td>
-                <td><strong>${p.name}</strong><br><small class="text-muted">${p.age}Y • ${p.gender} • ${p.blood || 'B+'}</small></td>
+            <tr class="${isCancelled ? 'table-danger text-muted' : (isMatched ? 'table-warning' : '')}">
+                <td><span class="soft-badge ${isCancelled ? 'soft-red' : 'soft-slate'}">${p.serial}</span><br><small class="text-muted">${erpShowDate(p.date)}</small></td>
+                <td><strong class="${isCancelled ? 'text-decoration-line-through' : ''}">${p.name}</strong>${isCancelled ? ' <span class="soft-badge soft-red">বাতিল</span>' : ''}<br><small class="text-muted">${p.age}Y • ${p.gender} • ${p.blood || 'B+'}</small></td>
                 <td>${p.phone}</td>
                 <td><small>${p.doctor.split('(')[0]}</small></td>
-                <td><span class="soft-badge ${activeBed ? 'soft-red' : 'soft-slate'}">${p.room || 'OPD'}</span></td>
+                <td><span class="soft-badge ${activeBed ? 'soft-red' : (isCancelled ? 'soft-red' : 'soft-slate')}">${p.room || 'OPD'}</span></td>
                 <td>
                     <span class="soft-badge soft-slate">🔬 ${patLabs.length}</span>
                     <span class="soft-badge soft-slate">💊 ${patMeds.length}</span>
                 </td>
                 <td>
-                    <strong class="text-success">${p.paid} ৳</strong>
+                    <strong class="${isCancelled ? 'text-muted text-decoration-line-through' : 'text-success'}">${p.paid} ৳</strong>
+                    ${refAmt > 0 ? `<br><small class="text-danger">রিটার্ন: −${refAmt} ৳</small>` : ''}
                     ${activeBed && ((activeBed.medicineDue || 0) + (activeBed.labDue || 0) > 0)
                         ? `<br><small class="text-danger">বকেয়া: ${(activeBed.medicineDue || 0) + (activeBed.labDue || 0)} ৳</small>` : ''}
                 </td>
                 <td class="text-end">
-                    <button class="btn btn-sm btn-outline-info py-0 px-2 me-1" onclick="openPatientHistory('${p.uid}')">📋 হিস্টোরি</button>
-                    ${activeBed
-                        ? `<button class="btn btn-sm btn-danger py-0" onclick="openDischargePanel(${activeBed.id}, event)">ডিসচার্জ</button>`
-                        : `<button class="btn btn-sm btn-outline-primary py-0 px-2" onclick="openOpdVoucherModal('${p.uid}')">🖨️ ভাউচার</button>`}
+                    <div class="d-inline-flex flex-wrap justify-content-end gap-1">
+                        <button class="btn btn-sm btn-outline-info py-0 px-2" onclick="openPatientHistory('${p.uid}')">📋 হিস্টোরি</button>
+                        ${activeBed
+                            ? `<button class="btn btn-sm btn-danger py-0" onclick="openDischargePanel(${activeBed.id}, event)">ডিসচার্জ</button>`
+                            : `<button class="btn btn-sm btn-outline-primary py-0 px-2" onclick="openOpdVoucherModal('${p.uid}')">🖨️ ভাউচার</button>
+                               ${!isCancelled ? `<button class="btn btn-sm btn-outline-danger py-0 px-2" onclick="cancelOrRefundPatientSerial('${p.uid}')" title="সিরিয়াল বাতিল / টাকা ফেরত">${Number(p.paid) > 0 ? '💸 রিফান্ড' : '✕ বাতিল'}</button>` : ''}
+                               <button class="btn btn-sm btn-outline-secondary py-0 px-1" onclick="deletePatientSerial('${p.uid}')" title="মুছে ফেলুন">🗑️</button>`}
+                    </div>
                 </td>
             </tr>
         `;
@@ -7369,16 +8152,7 @@ function renderAll() {
         `;
     }).join('');
 
-    document.getElementById('lab-reports-body').innerHTML = labReports.slice().reverse().map(l => `
-        <tr style="cursor:pointer;" onclick="viewLabReportOnSheet('${l.id}')">
-            <td><span class="soft-badge soft-slate">${l.id}</span></td>
-            <td><small>${erpShowDate(l.date || l.dateTime)}</small></td>
-            <td><strong>${l.patientName || l.patient}</strong></td>
-            <td><small>${l.test}</small></td>
-            <td class="fw-bold ${l.isDue ? 'text-danger' : 'text-success'}">${l.fee} ৳</td>
-            <td class="text-end"><button type="button" class="btn btn-sm btn-outline-secondary py-0">প্রিন্ট ভিউ</button></td>
-        </tr>
-    `).join('');
+    renderLabHistoryList();
 
     if (document.getElementById('pharm-sales-history-body')) {
         document.getElementById('pharm-sales-history-body').innerHTML = pharmacySales.slice().reverse().map(s => `
@@ -7468,22 +8242,117 @@ function renderAll() {
     renderSalaryReport();
 }
 
+function renderDocWiseSerialBoard() {
+    const board = document.getElementById('doc-wise-serial-board');
+    if (!board) return;
+    const targetDate = (document.getElementById('p-date') || {}).value || erpTodayStr();
+    const dateBadge = document.getElementById('doc-serial-board-date-badge');
+    if (dateBadge) dateBadge.innerText = `তারিখ: ${erpShowDate(targetDate)}`;
+    const selDoc = (document.getElementById('p-doctor') || {}).value || '';
+
+    board.innerHTML = doctors.map(d => {
+        const docSerials = patients.filter(p =>
+            p.doctor === d.name &&
+            (p.date || '') === targetDate &&
+            p.bookingType !== 'Cabin Admit' &&
+            p.bookingType !== 'OT Patient Admitted'
+        );
+        const activeCnt = docSerials.filter(p => p.status !== 'Cancelled').length;
+        const cancelCnt = docSerials.filter(p => p.status === 'Cancelled').length;
+        const nextNo = docSerials.length + 1;
+        const isSel = selDoc === d.name;
+        const shortName = d.name.split('(')[0].trim();
+        const dept = (d.name.match(/\(([^)]+)\)/) || [])[1] || '';
+
+        return `
+            <div class="col-6 col-md-4 col-lg-3">
+                <div class="p-2 rounded-3 border h-100 ${isSel ? 'border-primary bg-primary-subtle' : 'bg-light'}" style="cursor:pointer; transition:all .15s;" onclick="selectDoctorFromSerialBoard('${d.name.replace(/'/g, "\\'")}')">
+                    <div class="d-flex justify-content-between align-items-start gap-1">
+                        <div class="min-w-0">
+                            <div class="fw-bold small text-truncate" title="${d.name}">${shortName}</div>
+                            ${dept ? `<div class="text-muted text-truncate" style="font-size:11px;">${dept}</div>` : ''}
+                        </div>
+                        <span class="badge ${activeCnt > 0 ? 'bg-primary' : 'bg-secondary'} rounded-pill">${activeCnt}</span>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center mt-2 pt-1 border-top" style="font-size:11px;">
+                        <span class="text-muted">পরবর্তী: <strong class="text-dark">#${nextNo}</strong></span>
+                        ${cancelCnt > 0 ? `<span class="text-danger fw-semibold">বাতিল: ${cancelCnt}</span>` : `<span class="text-success">ফি: ${d.fee}৳</span>`}
+                    </div>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+function selectDoctorFromSerialBoard(docName) {
+    const sel = document.getElementById('p-doctor');
+    if (sel) {
+        sel.value = docName;
+        updateDocFee();
+        renderDocWiseSerialBoard();
+    }
+}
+
+function cancelOrRefundPatientSerial(uid) {
+    const p = patients.find(x => x.uid === uid);
+    if (!p || p.status === 'Cancelled') return;
+    const paidAmt = Number(p.paid) || 0;
+    const nowTime = erpTodayStr() + ' ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    if (paidAmt > 0) {
+        if (!confirm(`রোগী "${p.name}" (টোকেন: ${p.serial})-এর সিরিয়াল বাতিল করে জমা টাকা ${paidAmt.toLocaleString()} ৳ ফেরত (রিফান্ড) দেবেন?`)) return;
+        p.originalPaid = paidAmt;
+        p.refundAmount = paidAmt;
+        p.refundMethod = p.method || 'Cash';
+        p.paid = 0;
+        p.visitFeeDue = 0;
+        p.status = 'Cancelled';
+        p.cancelledAt = nowTime;
+        saveState();
+        document.getElementById('patient-alert').innerHTML = `<div class="alert alert-warning py-2 small">💸 <strong>${p.name}</strong> (${p.serial})-এর সিরিয়াল বাতিল করে <strong>${paidAmt.toLocaleString()} ৳</strong> (${p.refundMethod}) রিফান্ড করা হয়েছে।</div>`;
+    } else {
+        if (!confirm(`রোগী "${p.name}" (টোকেন: ${p.serial})-এর সিরিয়াল বাতিল করবেন?`)) return;
+        p.visitFeeDue = 0;
+        p.status = 'Cancelled';
+        p.cancelledAt = nowTime;
+        saveState();
+        document.getElementById('patient-alert').innerHTML = `<div class="alert alert-warning py-2 small">✕ <strong>${p.name}</strong> (${p.serial})-এর সিরিয়াল বাতিল করা হয়েছে।</div>`;
+    }
+}
+
+function deletePatientSerial(uid) {
+    const idx = patients.findIndex(x => x.uid === uid);
+    if (idx < 0) return;
+    const p = patients[idx];
+    if (!confirm(`রোগী "${p.name}" (${p.serial}) তালিকা থেকে সম্পূর্ণ মুছে ফেলবেন?`)) return;
+    patients.splice(idx, 1);
+    saveState();
+    document.getElementById('patient-alert').innerHTML = `<div class="alert alert-secondary py-2 small">🗑️ <strong>${p.name}</strong> (${p.serial}) তালিকা থেকে মুছে ফেলা হয়েছে।</div>`;
+}
+
 function addOpdPatient(e) {
     e.preventDefault();
     const visitDate = document.getElementById('p-date').value || erpTodayStr();
     const patName = document.getElementById('p-name').value.trim();
     const bookingMode = document.getElementById('p-booking-mode')?.value || 'Walk-in';
     const isPhoneBooking = bookingMode === 'Phone' || document.getElementById('p-method').value.includes('Phone Booking');
-    const serial = (isPhoneBooking ? 'PHN-' : 'OPD-') + (patients.length + 1);
+    const docName = document.getElementById('p-doctor').value;
+    const docDayCount = patients.filter(p =>
+        p.doctor === docName &&
+        (p.date || '') === visitDate &&
+        p.bookingType !== 'Cabin Admit' &&
+        p.bookingType !== 'OT Patient Admitted'
+    ).length;
+    const docSerialNo = docDayCount + 1;
+    const serial = (isPhoneBooking ? 'PHN-' : 'OPD-') + docSerialNo;
     const uid = 'P-' + Math.floor(10000 + Math.random() * 90000);
     const invoice = 'INV-' + Math.floor(100 + Math.random() * 900);
-    const docName = document.getElementById('p-doctor').value;
     const rawFee = Math.max(0, Number(document.getElementById('p-doc-fee').value) - Number(document.getElementById('p-discount').value));
     const paidNow = isPhoneBooking ? 0 : rawFee;
 
     patients.push({
         date: visitDate,
-        serial, uid,
+        serial, docSerialNo, uid,
         name: patName,
         phone: document.getElementById('p-phone').value,
         age: document.getElementById('p-age').value,
@@ -7501,12 +8370,14 @@ function addOpdPatient(e) {
     });
     saveState();
     document.getElementById('patient-alert').innerHTML = isPhoneBooking
-        ? `<div class="alert alert-warning py-2 small d-flex justify-content-between align-items-center"><span>📞 ফোন সিরিয়াল বুকিং সম্পন্ন — টোকেন: <strong>${serial}</strong></span><button type="button" class="btn btn-sm btn-dark py-0" onclick="openOpdVoucherModal('${uid}')">🖨️ টোকেন প্রিন্ট</button></div>`
-        : `<div class="alert alert-success py-2 small d-flex justify-content-between align-items-center"><span>✓ রোগী নিবন্ধিত — টোকেন: <strong>${serial}</strong> (${paidNow} ৳)</span><button type="button" class="btn btn-sm btn-success py-0" onclick="openOpdVoucherModal('${uid}')">🖨️ ভাউচার প্রিন্ট</button></div>`;
+        ? `<div class="alert alert-warning py-2 small d-flex justify-content-between align-items-center"><span>📞 ফোন সিরিয়াল বুকিং সম্পন্ন — ${docName.split('(')[0].trim()} • সিরিয়াল: <strong>${serial}</strong></span><button type="button" class="btn btn-sm btn-dark py-0" onclick="openOpdVoucherModal('${uid}')">🖨️ টোকেন প্রিন্ট</button></div>`
+        : `<div class="alert alert-success py-2 small d-flex justify-content-between align-items-center"><span>✓ রোগী নিবন্ধিত — ${docName.split('(')[0].trim()} • সিরিয়াল: <strong>${serial}</strong> (${paidNow} ৳)</span><button type="button" class="btn btn-sm btn-success py-0" onclick="openOpdVoucherModal('${uid}')">🖨️ ভাউচার প্রিন্ট</button></div>`;
     e.target.reset();
     document.getElementById('p-date').value = visitDate;
+    document.getElementById('p-doctor').value = docName;
     setOpdBookingMode(bookingMode);
     updateDocFee();
+    renderDocWiseSerialBoard();
 }
 
 function openOpdVoucherModal(uid) {
@@ -7523,7 +8394,9 @@ function openOpdVoucherModal(uid) {
     document.getElementById('ov-amount').innerText = Number(p.paid || 0).toLocaleString();
     const stEl = document.getElementById('ov-status-stamp');
     if (stEl) {
-        stEl.innerText = p.status === 'Phone Booked' ? `📞 ফোন বুকিং (বকেয়া: ${p.visitFeeDue || 0}৳)` : '✓ পরিশোধিত ভাউচার';
+        stEl.innerText = p.status === 'Cancelled'
+            ? `✕ বাতিল${p.refundAmount ? ' / রিটার্ন (−' + p.refundAmount + '৳)' : ''}`
+            : (p.status === 'Phone Booked' ? `📞 ফোন বুকিং (বকেয়া: ${p.visitFeeDue || 0}৳)` : '✓ পরিশোধিত ভাউচার');
     }
     document.getElementById('opd-voucher-modal').style.display = 'flex';
 }
@@ -7669,7 +8542,8 @@ function patientHistory(patient) {
     labReports.forEach(function (l) {
         if (historyMatch(l, patient)) {
             var names = (l.items && l.items.length) ? l.items.map(function (it) { return it.name; }).join(', ') : (l.test || '');
-            add(l.dateTime, 'ল্যাব রিপোর্ট', (l.id || '') + ' • ' + names, 'রেফার: ' + (l.refDoc || '—'), Number(l.fee) || 0);
+            var refNote = (Number(l.refundAmount) || 0) > 0 ? ' • রিটার্ন: −' + l.refundAmount + '৳' : '';
+            add(l.dateTime, 'ল্যাব রিপোর্ট', (l.id || '') + ' • ' + names, 'রেফার: ' + (l.refDoc || '—') + refNote, Number(l.fee) || 0);
         }
     });
     pharmacySales.forEach(function (s) {
