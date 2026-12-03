@@ -1123,8 +1123,11 @@ window.__ERP_STATE__ = <?= json_encode($erp_state, JSON_UNESCAPED_UNICODE | JSON
                             </div>
 
                             <div class="col-md-5">
-                                <label class="form-label small fw-bold mb-1">ডাক্তার নির্বাচন *</label>
+                                <label class="form-label small fw-bold mb-1">ডাক্তার নির্বাচন / কাস্টম নাম *</label>
                                 <select id="p-doctor" class="form-select fw-semibold" onchange="updateDocFee()"></select>
+                                <div id="p-custom-doctor-wrap" class="mt-2" style="display:none;">
+                                    <input type="text" id="p-custom-doctor" class="form-control form-control-sm fw-semibold border-primary" placeholder="✏️ কাস্টম ডাক্তারের নাম লিখুন (যেমন: Dr. Rahim Uddin)...">
+                                </div>
                             </div>
                             <div class="col-md-2">
                                 <label class="form-label small fw-bold mb-1">রক্তের গ্রুপ</label>
@@ -1162,6 +1165,19 @@ window.__ERP_STATE__ = <?= json_encode($erp_state, JSON_UNESCAPED_UNICODE | JSON
                             </div>
                         </div>
                     </form>
+                </div>
+
+                <!-- v5.3.5: ডাক্তার-ভিত্তিক সিরিয়াল ওয়েটিং লিস্ট (OPD / ফোন / OT) -->
+                <div class="stat-card p-3 mb-4">
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                        <div>
+                            <h6 class="fw-bold mb-0">⏳ ডাক্তার-ভিত্তিক সিরিয়াল ওয়েটিং লিস্ট</h6>
+                            <small class="text-muted">প্রতিটি ডাক্তারের রোগীদের সিরিয়াল নম্বর অনুযায়ী তালিকা (OPD, ফোন ও OT)</small>
+                        </div>
+                        <span class="soft-badge soft-blue" id="doc-waitlist-count-badge">০ জন</span>
+                    </div>
+                    <div id="doc-waitlist-pills" class="d-flex flex-wrap gap-1 mb-3"></div>
+                    <div id="doc-serial-waitlist-container" class="d-flex flex-column gap-3"></div>
                 </div>
 
                 <!-- ফোন সিরিয়াল কিউ -->
@@ -5926,6 +5942,15 @@ function updateCabinField(bedId, field, value, event) {
 
 function updateDocFee() {
     const sel = document.getElementById('p-doctor');
+    const customWrap = document.getElementById('p-custom-doctor-wrap');
+    const customInp = document.getElementById('p-custom-doctor');
+    if (sel && sel.value === '__CUSTOM__') {
+        if (customWrap) customWrap.style.display = '';
+        if (customInp) customInp.required = true;
+        return;
+    }
+    if (customWrap) customWrap.style.display = 'none';
+    if (customInp) customInp.required = false;
     const doc = doctors.find(d => d.name === sel.value);
     if (doc) document.getElementById('p-doc-fee').value = doc.fee;
 }
@@ -7913,7 +7938,14 @@ function renderAll() {
 
     // ড্রপডাউন অপশনস
     const docOptions = doctors.map(d => `<option value="${d.name}">${d.name} (${d.fee}৳)</option>`).join('');
-    document.getElementById('p-doctor').innerHTML = docOptions;
+    const pDocEl = document.getElementById('p-doctor');
+    const prevPDoc = pDocEl ? pDocEl.value : '';
+    if (pDocEl) {
+        pDocEl.innerHTML = docOptions + `<option value="__CUSTOM__">✏️ কাস্টম ডাক্তারের নাম লিখুন...</option>`;
+        if (prevPDoc && (prevPDoc === '__CUSTOM__' || doctors.some(d => d.name === prevPDoc))) {
+            pDocEl.value = prevPDoc;
+        }
+    }
     document.getElementById('ipd-doctor').innerHTML = docOptions;
     document.getElementById('lab-ref-doc').innerHTML = docOptions;
 
@@ -8242,6 +8274,36 @@ function renderAll() {
     renderSalaryReport();
 }
 
+let selectedWaitlistDoctor = 'ALL';
+
+function setDocWaitlistFilter(docName) {
+    selectedWaitlistDoctor = docName;
+    renderDocSerialWaitlist();
+}
+
+function togglePatientWaitDone(uid) {
+    const p = patients.find(x => x.uid === uid);
+    if (!p || p.status === 'Cancelled') return;
+    p.waitDone = !p.waitDone;
+    saveState();
+}
+
+function getAllSerialDoctorsForDate(targetDate) {
+    const map = {};
+    const list = [];
+    doctors.forEach(d => {
+        map[d.name] = true;
+        list.push({ name: d.name, fee: d.fee, isCustom: false });
+    });
+    patients.forEach(p => {
+        if ((p.date || '') === targetDate && p.doctor && !map[p.doctor]) {
+            map[p.doctor] = true;
+            list.push({ name: p.doctor, fee: Number(p.paid) || Number(p.visitFeeDue) || 0, isCustom: true });
+        }
+    });
+    return list;
+}
+
 function renderDocWiseSerialBoard() {
     const board = document.getElementById('doc-wise-serial-board');
     if (!board) return;
@@ -8249,24 +8311,24 @@ function renderDocWiseSerialBoard() {
     const dateBadge = document.getElementById('doc-serial-board-date-badge');
     if (dateBadge) dateBadge.innerText = `তারিখ: ${erpShowDate(targetDate)}`;
     const selDoc = (document.getElementById('p-doctor') || {}).value || '';
+    const allDocs = getAllSerialDoctorsForDate(targetDate);
 
-    board.innerHTML = doctors.map(d => {
+    board.innerHTML = allDocs.map(d => {
         const docSerials = patients.filter(p =>
             p.doctor === d.name &&
             (p.date || '') === targetDate &&
-            p.bookingType !== 'Cabin Admit' &&
-            p.bookingType !== 'OT Patient Admitted'
+            p.bookingType !== 'Cabin Admit'
         );
         const activeCnt = docSerials.filter(p => p.status !== 'Cancelled').length;
         const cancelCnt = docSerials.filter(p => p.status === 'Cancelled').length;
         const nextNo = docSerials.length + 1;
-        const isSel = selDoc === d.name;
+        const isSel = selDoc === d.name || selectedWaitlistDoctor === d.name;
         const shortName = d.name.split('(')[0].trim();
-        const dept = (d.name.match(/\(([^)]+)\)/) || [])[1] || '';
+        const dept = (d.name.match(/\(([^)]+)\)/) || [])[1] || (d.isCustom ? 'কাস্টম ডাক্তার' : '');
 
         return `
             <div class="col-6 col-md-4 col-lg-3">
-                <div class="p-2 rounded-3 border h-100 ${isSel ? 'border-primary bg-primary-subtle' : 'bg-light'}" style="cursor:pointer; transition:all .15s;" onclick="selectDoctorFromSerialBoard('${d.name.replace(/'/g, "\\'")}')">
+                <div class="p-2 rounded-3 border h-100 ${isSel ? 'border-primary bg-primary-subtle' : 'bg-light'}" style="cursor:pointer; transition:all .15s;" onclick="selectDoctorFromSerialBoard('${d.name.replace(/'/g, "\\'")}', ${d.isCustom ? 'true' : 'false'})">
                     <div class="d-flex justify-content-between align-items-start gap-1">
                         <div class="min-w-0">
                             <div class="fw-bold small text-truncate" title="${d.name}">${shortName}</div>
@@ -8276,19 +8338,128 @@ function renderDocWiseSerialBoard() {
                     </div>
                     <div class="d-flex justify-content-between align-items-center mt-2 pt-1 border-top" style="font-size:11px;">
                         <span class="text-muted">পরবর্তী: <strong class="text-dark">#${nextNo}</strong></span>
-                        ${cancelCnt > 0 ? `<span class="text-danger fw-semibold">বাতিল: ${cancelCnt}</span>` : `<span class="text-success">ফি: ${d.fee}৳</span>`}
+                        ${cancelCnt > 0 ? `<span class="text-danger fw-semibold">বাতিল: ${cancelCnt}</span>` : `<span class="text-success">${d.fee ? 'ফি: ' + d.fee + '৳' : 'কাস্টম'}</span>`}
                     </div>
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    renderDocSerialWaitlist();
+}
+
+function renderDocSerialWaitlist() {
+    const pillsEl = document.getElementById('doc-waitlist-pills');
+    const contEl = document.getElementById('doc-serial-waitlist-container');
+    const cntEl = document.getElementById('doc-waitlist-count-badge');
+    if (!pillsEl || !contEl) return;
+
+    const targetDate = (document.getElementById('p-date') || {}).value || erpTodayStr();
+    const allDocs = getAllSerialDoctorsForDate(targetDate);
+    const dayPatients = patients.filter(p => (p.date || '') === targetDate && p.bookingType !== 'Cabin Admit');
+
+    if (selectedWaitlistDoctor !== 'ALL' && !allDocs.some(d => d.name === selectedWaitlistDoctor)) {
+        selectedWaitlistDoctor = 'ALL';
+    }
+
+    const activeTotal = dayPatients.filter(p => p.status !== 'Cancelled').length;
+    if (cntEl) cntEl.innerText = `${activeTotal} জন সক্রিয়`;
+
+    pillsEl.innerHTML = `<button type="button" class="btn btn-sm ${selectedWaitlistDoctor === 'ALL' ? 'btn-primary' : 'btn-outline-secondary'} py-0 px-2" onclick="setDocWaitlistFilter('ALL')">সব ডাক্তার (${activeTotal})</button>`
+        + allDocs.map(d => {
+            const cnt = dayPatients.filter(p => p.doctor === d.name && p.status !== 'Cancelled').length;
+            const shortName = d.name.split('(')[0].trim();
+            const isAct = selectedWaitlistDoctor === d.name;
+            return `<button type="button" class="btn btn-sm ${isAct ? 'btn-primary' : 'btn-outline-secondary'} py-0 px-2" onclick="setDocWaitlistFilter('${d.name.replace(/'/g, "\\'")}')">${shortName} (${cnt})</button>`;
+        }).join('');
+
+    const docsToRender = selectedWaitlistDoctor === 'ALL'
+        ? allDocs.filter(d => dayPatients.some(p => p.doctor === d.name))
+        : allDocs.filter(d => d.name === selectedWaitlistDoctor);
+
+    if (!docsToRender.length) {
+        contEl.innerHTML = `<div class="text-center text-muted small py-3 border rounded-3 bg-light">এই তারিখে কোনো সিরিয়াল ওয়েটিং লিস্ট নেই</div>`;
+        return;
+    }
+
+    contEl.innerHTML = docsToRender.map(d => {
+        const list = dayPatients
+            .filter(p => p.doctor === d.name)
+            .slice()
+            .sort((a, b) => (Number(a.docSerialNo) || 0) - (Number(b.docSerialNo) || 0));
+        const activeCnt = list.filter(p => p.status !== 'Cancelled').length;
+        const waitCnt = list.filter(p => p.status !== 'Cancelled' && !p.waitDone).length;
+
+        const rowsHtml = list.map((p, idx) => {
+            const isCancelled = p.status === 'Cancelled';
+            const isOt = p.bookingType === 'OT Patient Admitted' || (p.serial || '').startsWith('OT-');
+            const isPhone = p.bookingType === 'Phone' || (p.serial || '').startsWith('PHN-');
+            const serialNum = p.docSerialNo || (idx + 1);
+            const typeBadge = isOt
+                ? `<span class="soft-badge soft-red">🔪 OT</span>`
+                : (isPhone ? `<span class="soft-badge soft-amber">📞 ফোন</span>` : `<span class="soft-badge soft-blue">OPD</span>`);
+            const statusBadge = isCancelled
+                ? `<span class="soft-badge soft-red">✕ বাতিল</span>`
+                : (p.waitDone
+                    ? `<span class="soft-badge soft-green">✓ দেখা সম্পন্ন</span>`
+                    : `<span class="soft-badge soft-amber">⏳ অপেক্ষমাণ</span>`);
+            return `
+                <tr class="${isCancelled ? 'table-danger text-muted' : (p.waitDone ? 'table-success' : '')}">
+                    <td><span class="badge ${isCancelled ? 'bg-danger' : (p.waitDone ? 'bg-success' : 'bg-primary')} rounded-pill">#${serialNum}</span> <small class="text-muted">${p.serial}</small></td>
+                    <td><strong class="${isCancelled ? 'text-decoration-line-through' : ''}">${p.name}</strong> <small class="text-muted">(${p.age || '-'}Y)</small></td>
+                    <td><small>${p.phone || '—'}</small></td>
+                    <td>${typeBadge}</td>
+                    <td>${statusBadge}</td>
+                    <td class="text-end">
+                        <div class="d-inline-flex gap-1">
+                            ${!isCancelled ? `<button type="button" class="btn btn-sm ${p.waitDone ? 'btn-outline-secondary' : 'btn-outline-success'} py-0 px-2" onclick="togglePatientWaitDone('${p.uid}')">${p.waitDone ? '↩ অপেক্ষমাণ' : '✓ সম্পন্ন'}</button>` : ''}
+                            ${!isCancelled ? `<button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="cancelOrRefundPatientSerial('${p.uid}')">${Number(p.paid) > 0 ? '💸 রিফান্ড' : '✕ বাতিল'}</button>` : ''}
+                            <button type="button" class="btn btn-sm btn-outline-primary py-0 px-1" onclick="openOpdVoucherModal('${p.uid}')" title="ভাউচার">🖨️</button>
+                        </div>
+                    </td>
+                </tr>
+            `;
+        }).join('') || `<tr><td colspan="6" class="text-center text-muted py-2">এই ডাক্তারের কোনো সিরিয়াল নেই</td></tr>`;
+
+        return `
+            <div class="border rounded-3 overflow-hidden">
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 py-2 bg-light border-bottom">
+                    <div>
+                        <strong class="text-primary">🩺 ${d.name}</strong>
+                        ${d.isCustom ? '<span class="soft-badge soft-amber ms-1">কাস্টম</span>' : ''}
+                    </div>
+                    <div class="d-flex gap-1">
+                        <span class="soft-badge soft-amber">অপেক্ষমাণ: ${waitCnt}</span>
+                        <span class="soft-badge soft-blue">মোট সক্রিয়: ${activeCnt}</span>
+                    </div>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm table-hover align-middle mb-0 small">
+                        <thead>
+                            <tr><th>সিরিয়াল</th><th>রোগী</th><th>মোবাইল</th><th>ধরন</th><th>অবস্থা</th><th class="text-end">অ্যাকশন</th></tr>
+                        </thead>
+                        <tbody>${rowsHtml}</tbody>
+                    </table>
                 </div>
             </div>
         `;
     }).join('');
 }
 
-function selectDoctorFromSerialBoard(docName) {
+function selectDoctorFromSerialBoard(docName, isCustom) {
     const sel = document.getElementById('p-doctor');
+    const customWrap = document.getElementById('p-custom-doctor-wrap');
+    const customInp = document.getElementById('p-custom-doctor');
+    selectedWaitlistDoctor = docName;
     if (sel) {
-        sel.value = docName;
-        updateDocFee();
+        if (isCustom || !doctors.some(d => d.name === docName)) {
+            sel.value = '__CUSTOM__';
+            if (customWrap) customWrap.style.display = '';
+            if (customInp) { customInp.required = true; customInp.value = docName; }
+        } else {
+            sel.value = docName;
+            updateDocFee();
+        }
         renderDocWiseSerialBoard();
     }
 }
@@ -8336,12 +8507,19 @@ function addOpdPatient(e) {
     const patName = document.getElementById('p-name').value.trim();
     const bookingMode = document.getElementById('p-booking-mode')?.value || 'Walk-in';
     const isPhoneBooking = bookingMode === 'Phone' || document.getElementById('p-method').value.includes('Phone Booking');
-    const docName = document.getElementById('p-doctor').value;
+    const rawDocSel = document.getElementById('p-doctor').value;
+    const isCustomDoc = rawDocSel === '__CUSTOM__';
+    const docName = isCustomDoc
+        ? (document.getElementById('p-custom-doctor')?.value || '').trim()
+        : rawDocSel;
+    if (!docName) {
+        document.getElementById('patient-alert').innerHTML = `<div class="alert alert-danger py-2 small">অনুগ্রহ করে ডাক্তারের নাম লিখুন।</div>`;
+        return;
+    }
     const docDayCount = patients.filter(p =>
         p.doctor === docName &&
         (p.date || '') === visitDate &&
-        p.bookingType !== 'Cabin Admit' &&
-        p.bookingType !== 'OT Patient Admitted'
+        p.bookingType !== 'Cabin Admit'
     ).length;
     const docSerialNo = docDayCount + 1;
     const serial = (isPhoneBooking ? 'PHN-' : 'OPD-') + docSerialNo;
@@ -8363,6 +8541,7 @@ function addOpdPatient(e) {
         bedId: null,
         status: isPhoneBooking ? 'Phone Booked' : 'OPD',
         bookingType: isPhoneBooking ? 'Phone' : 'Walk-in',
+        waitDone: false,
         invoice,
         method: document.getElementById('p-method').value,
         paid: paidNow,
@@ -8374,7 +8553,10 @@ function addOpdPatient(e) {
         : `<div class="alert alert-success py-2 small d-flex justify-content-between align-items-center"><span>✓ রোগী নিবন্ধিত — ${docName.split('(')[0].trim()} • সিরিয়াল: <strong>${serial}</strong> (${paidNow} ৳)</span><button type="button" class="btn btn-sm btn-success py-0" onclick="openOpdVoucherModal('${uid}')">🖨️ ভাউচার প্রিন্ট</button></div>`;
     e.target.reset();
     document.getElementById('p-date').value = visitDate;
-    document.getElementById('p-doctor').value = docName;
+    document.getElementById('p-doctor').value = isCustomDoc ? '__CUSTOM__' : docName;
+    if (isCustomDoc && document.getElementById('p-custom-doctor')) {
+        document.getElementById('p-custom-doctor').value = docName;
+    }
     setOpdBookingMode(bookingMode);
     updateDocFee();
     renderDocWiseSerialBoard();
