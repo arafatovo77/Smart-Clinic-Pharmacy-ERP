@@ -2318,9 +2318,16 @@ window.__ERP_STATE__ = <?= json_encode($erp_state, JSON_UNESCAPED_UNICODE | JSON
                                 <button type="button" class="btn btn-outline-primary btn-sm" onclick="openBarcodeScanner('stock-scan-input')">📷 স্ক্যান</button>
                             </div>
                         </div>
+                        <!-- v5.3.6: বারকোডে স্টক যোগ — পাতা বা বক্স -->
                         <div class="col-md-2">
-                            <label class="small fw-bold d-block mb-1">যোগ করবেন (পাতা)</label>
-                            <input type="number" id="stock-scan-qty" class="form-control form-control-sm fw-bold" value="50" min="1" placeholder="যেমন: 50">
+                            <label class="small fw-bold d-block mb-1">যোগ করবেন</label>
+                            <div class="input-group input-group-sm">
+                                <input type="number" id="stock-scan-qty" class="form-control fw-bold" value="50" min="1" placeholder="যেমন: 50">
+                                <select id="stock-scan-unit" class="form-select fw-bold" style="max-width:82px">
+                                    <option value="strip" selected>পাতা</option>
+                                    <option value="box">বক্স</option>
+                                </select>
+                            </div>
                         </div>
                         <div class="col-md-2">
                             <button type="button" onclick="quickBarcodeStockAdd()" class="btn btn-primary btn-sm w-100">+ স্টক যোগ</button>
@@ -2386,10 +2393,17 @@ window.__ERP_STATE__ = <?= json_encode($erp_state, JSON_UNESCAPED_UNICODE | JSON
                                 <label class="form-label small fw-bold mb-1">এক বক্সের মোট দাম (৳, অটো)</label>
                                 <input type="text" id="m-box-total" class="form-control" value="—" readonly>
                             </div>
+                            <!-- v5.3.6: নতুন ওষুধের স্টক — পাতা বা বক্স -->
                             <div class="col-md-4">
-                                <label class="form-label small fw-bold mb-1">বর্তমান স্টক (পাতা) *</label>
-                                <input type="number" id="m-stock" class="form-control" value="200" required>
-                                <small class="text-muted">নতুন ওষুধটি এখন স্টকে যত পাতা আছে</small>
+                                <label class="form-label small fw-bold mb-1">বর্তমান স্টক *</label>
+                                <div class="input-group">
+                                    <input type="number" id="m-stock" class="form-control" value="200" required>
+                                    <select id="m-stock-unit" class="form-select fw-bold" style="max-width:90px">
+                                        <option value="strip" selected>পাতা</option>
+                                        <option value="box">বক্স</option>
+                                    </select>
+                                </div>
+                                <small class="text-muted">নতুন ওষুধটি এখন স্টকে যত পাতা/বক্স আছে</small>
                             </div>
                             <div class="col-md-4">
                                 <label class="form-label small fw-bold mb-1">কম হলে সতর্ক (পাতা)</label>
@@ -7244,14 +7258,27 @@ function lookupStockBarcode(code) {
 function quickBarcodeStockAdd() {
     const code = document.getElementById('stock-scan-input').value.trim();
     const qty = Number(document.getElementById('stock-scan-qty').value) || 0;
+    const unitEl = document.getElementById('stock-scan-unit');
+    const unit = unitEl ? unitEl.value : 'strip';
     const med = medicines.find(m => m.barcode === code);
     if (!med) {
         document.getElementById('m-barcode').value = code;
         return;
     }
-    med.stock += qty;
+    let addQty = qty;
+    if (unit === 'box') {
+        // v5.3.6: বক্সে যোগ — এক বক্সে কয় পাতা জানা না থাকলে কিছু যোগ হবে না।
+        const spb = Number(med.stripsPerBox) || 0;
+        if (spb <= 0) {
+            document.getElementById('scan-stock-alert').innerHTML = `<div class="alert alert-danger py-1 small">⚠ ${med.name}: এই ওষুধের এক বক্সে কয় পাতা জানা নেই — আগে ওষুধের তথ্যে সেট করুন।</div>`;
+            return;
+        }
+        addQty = qty * spb;
+    }
+    med.stock = Number(med.stock || 0) + addQty;
     saveState();
-    document.getElementById('scan-stock-alert').innerHTML = `<div class="alert alert-success py-1 small">✓ ${med.name}: +${qty} যোগ হয়েছে (মোট: ${med.stock})।</div>`;
+    const msgText = (unit === 'box') ? `+${qty} বক্স (= ${addQty} পাতা)` : `+${addQty} পাতা`;
+    document.getElementById('scan-stock-alert').innerHTML = `<div class="alert alert-success py-1 small">✓ ${med.name}: ${msgText} যোগ হয়েছে (মোট: ${med.stock})।</div>`;
     document.getElementById('stock-scan-input').value = '';
 }
 
@@ -8643,9 +8670,23 @@ function addMedicine(e) {
     const lowLimitRaw = Number(document.getElementById('m-low-limit').value);
     const barcode = document.getElementById('m-barcode').value.trim();
     const name = document.getElementById('m-name').value.trim();
-    const stockQty = Number(document.getElementById('m-stock').value) || 0;
+    const stockQtyRaw = Number(document.getElementById('m-stock').value) || 0;
+    const stockUnitEl = document.getElementById('m-stock-unit');
+    const stockUnit = stockUnitEl ? stockUnitEl.value : 'strip';
     const expiry = document.getElementById('m-expiry').value;
     const existing = medicines.find(m => (barcode && String(m.barcode || '').trim() === barcode) || String(m.name || '').trim().toLowerCase() === name.toLowerCase());
+    // v5.3.6: বক্সে দিলে পাতায় রূপান্তর — এক বক্সে কয় পাতা জানা না থাকলে কিছু সেভ হবে না।
+    let stockQty = stockQtyRaw;
+    let stockConvText = '';
+    if (stockUnit === 'box') {
+        const spbEff = stripsPerBox > 0 ? stripsPerBox : (existing ? (Number(existing.stripsPerBox) || 0) : 0);
+        if (spbEff <= 0) {
+            document.getElementById('inv-alert').innerHTML = `<div class="alert alert-danger py-2 small">⚠ এক বক্সে কয় পাতা জানা নেই — "এক বক্সে কয় পাতা" ঘরে সংখ্যা দিন, নয়তো পাতা হিসেবে দিন।</div>`;
+            return;
+        }
+        stockQty = stockQtyRaw * spbEff;
+        stockConvText = ` (${stockQtyRaw} বক্স = ${stockQty} পাতা)`;
+    }
     if (existing) {
         // একই ওষুধ আগেই আছে — নতুন রো নয়, আগের স্টকের সাথে যোগ হবে।
         // পাতা/বক্স ও সতর্ক-সীমা আগেরটাই থাকবে; দাম ও মেয়াদ নতুনটা বসবে।
@@ -8655,7 +8696,7 @@ function addMedicine(e) {
         normalizeMedicine(existing);
         saveState();
         renderAll();
-        document.getElementById('inv-alert').innerHTML = `<div class="alert alert-success py-2 small">✓ ${existing.name}: +${stockQty} যোগ হয়েছে (মোট: ${existing.stock})।</div>`;
+        document.getElementById('inv-alert').innerHTML = `<div class="alert alert-success py-2 small">✓ ${existing.name}: +${stockQty} পাতা${stockConvText} যোগ হয়েছে (মোট: ${existing.stock})।</div>`;
     } else {
         medicines.push(normalizeMedicine({
             id: Date.now(),
@@ -8673,7 +8714,7 @@ function addMedicine(e) {
         }));
         saveState();
         renderAll();
-        document.getElementById('inv-alert').innerHTML = `<div class="alert alert-success py-2 small">✓ নতুন ওষুধ স্টকে যুক্ত হয়েছে।</div>`;
+        document.getElementById('inv-alert').innerHTML = `<div class="alert alert-success py-2 small">✓ নতুন ওষুধ স্টকে যুক্ত হয়েছে।${stockConvText ? ' (' + stockQtyRaw + ' বক্স = ' + stockQty + ' পাতা)' : ''}</div>`;
     }
     e.target.reset();
     updateMedBoxTotal();
