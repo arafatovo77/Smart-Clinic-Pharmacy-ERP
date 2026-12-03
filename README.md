@@ -22,16 +22,6 @@
 10. `assets/style.css` - সব পেজের শেয়ার্ড ডিজাইন (ডেমো থেকে নেওয়া)। ডিজাইন বদলাতে চাইলে শুধু এই ফাইলটি বদলান।
 11. `preview.html` - ডেমো ফাইল (শুধু দেখার জন্য, এতে ডাটা সেভ হয় না)।
 
-## v4 — নতুন সেকশন (০৩-১২-২০২৬)
-সাইডবারে ডেমোর সব সেকশন যোগ করা হয়েছে — মোট **১৩টি** মেনু:
-1. ড্যাশবোর্ড | 2. আউটডোর ও সিরিয়াল (`opd_serial.php`) | 3. নতুন রোগী ও বিলিং | 4. কেবিন ভর্তি (`cabin_admit.php` — কেবিন/ওটি টগলসহ) | 5. ডিসচার্জ ও বিল (`discharge.php`) | 6. ডাক্তার হিসাব (`doctor_ledger.php`) | 7. ই-প্রেসক্রিপশন (`prescription.php`) | 8. ল্যাব রিপোর্ট (`lab.php` — এক মেমোতে একটি টেস্ট) | 9. ফার্মেসি পিওএস | 10. ঔষধ স্টক | 11. ব্যয় ও স্টাফ বেতন (`expenses.php`) | 12. আয়-ব্যয় রিপোর্ট | 13. পাসওয়ার্ড ও রোল (`users.php`)
-
-নতুন পেজগুলো: `opd_serial.php`, `cabin_admit.php`, `discharge.php`, `doctor_ledger.php`, `prescription.php`, `lab.php`, `expenses.php`। লগইন সিস্টেম: `login.php`, `auth.php`, `change_password.php`, `password_modal.php`, `logout.php` — সব পেজে লগইন গার্ড আছে। ডিফল্ট অ্যাকাউন্ট ৫টি: admin / doctor / reception / pharmacy / lab — পাসওয়ার্ড সবার `Clinic@2026#` (প্রথম লগইনের পর বদলে নিন)।
-
-**⚠️ ডেপ্লয়ের আগে users টেবিল একবার নতুন করে তৈরি করতে হবে:** লাইভ ডাটাবেসে এখন v3-র users টেবিল আছে (name, email, phone, role ENUM admin/doctor/receptionist, password) — আর v4-র লগইন সিস্টেম চায় (username, full_name, role ENUM admin/doctor/reception/pharmacy/lab, password_hash) + ৫টি সিড অ্যাকাউন্ট। users টেবিলে কোনো আসল ইউজার নেই, তাই database.sql-এর users অংশটুকু আবার ইমপোর্ট করলেই হবে (আগের কোনো ডাটা হারাবে না — রোগী/বিল/ওষুধের টেবিলে হাত দেবেন না)।
-
-নতুন টেবিল (database.sql-এ শুধু এগুলোই যোগ হয়েছে): `cabins` (২০টি কেবিন সিডসহ), `admissions`, `discharges`, `prescriptions`, `prescription_items`, `lab_reports`, `expenses`, `salaries`, `doctor_payments`।
-
 ## Hostinger-এ সেটআপ করার নিয়ম (৪ ধাপ)
 1. **ডাটাবেস তৈরি করুন:** Hostinger hPanel-এ গিয়ে **Databases → MySQL Database Wizard** থেকে একটি ডাটাবেস ও ইউজার তৈরি করুন। ডাটাবেসের নাম, ইউজারনেম ও পাসওয়ার্ড কোথাও লিখে রাখুন।
 2. **টেবিল তৈরি করুন:** hPanel থেকে **phpMyAdmin**-এ ঢুকে আপনার ডাটাবেসটি সিলেক্ট করে **Import**-এ গিয়ে `database.sql` ফাইলটি আপলোড করুন।
