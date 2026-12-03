@@ -584,7 +584,7 @@ window.__ERP_STATE__ = <?= json_encode($erp_state, JSON_UNESCAPED_UNICODE | JSON
             }
 
             body.printing-discharge-voucher .container-fluid,
-            body.printing-discharge-voucher #role-login-modal,
+            body.printing-discharge-voucher #role-login-modal, body.printing-discharge-voucher #all-reset-modal,
             body.printing-discharge-voucher #clinic-brand-modal,
             body.printing-discharge-voucher #opd-voucher-modal {
                 display: none !important;
@@ -610,7 +610,7 @@ window.__ERP_STATE__ = <?= json_encode($erp_state, JSON_UNESCAPED_UNICODE | JSON
             }
 
             body.printing-opd-voucher .container-fluid,
-            body.printing-opd-voucher #role-login-modal,
+            body.printing-opd-voucher #role-login-modal, body.printing-opd-voucher #all-reset-modal,
             body.printing-opd-voucher #clinic-brand-modal,
             body.printing-opd-voucher #discharge-voucher-modal {
                 display: none !important;
@@ -2047,7 +2047,7 @@ window.__ERP_STATE__ = <?= json_encode($erp_state, JSON_UNESCAPED_UNICODE | JSON
                             <div class="table-responsive" style="max-height: 195px; overflow-y: auto;">
                                 <table class="table table-sm table-hover align-middle mb-0 small">
                                     <thead>
-                                        <tr><th>ওষুধ</th><th>দর</th><th>স্টক</th><th></th></tr>
+                                        <tr><th>ওষুধ</th><th>দাম</th><th>স্টক</th><th></th></tr>
                                     </thead>
                                     <tbody id="med-stock-body"></tbody>
                                 </table>
@@ -2095,8 +2095,8 @@ window.__ERP_STATE__ = <?= json_encode($erp_state, JSON_UNESCAPED_UNICODE | JSON
                     <form onsubmit="addMedicine(event)">
                         <div class="row g-3">
                             <div class="col-md-3">
-                                <label class="form-label small fw-bold mb-1">বারকোড নম্বর *</label>
-                                <input type="text" id="m-barcode" class="form-control" required placeholder="89411009">
+                                <label class="form-label small fw-bold mb-1">বারকোড (ঐচ্ছিক)</label>
+                                <input type="text" id="m-barcode" class="form-control" placeholder="89411009">
                             </div>
                             <div class="col-md-3">
                                 <label class="form-label small fw-bold mb-1">ওষুধের নাম *</label>
@@ -2110,15 +2110,27 @@ window.__ERP_STATE__ = <?= json_encode($erp_state, JSON_UNESCAPED_UNICODE | JSON
                                 <label class="form-label small fw-bold mb-1">কোম্পানি</label>
                                 <input type="text" id="m-company" class="form-control" placeholder="Beximco Pharma">
                             </div>
-                            <div class="col-md-4">
-                                <label class="form-label small fw-bold mb-1">বিক্রয় মূল্য (৳) *</label>
-                                <input type="number" step="0.01" id="m-price" class="form-control" value="3.00" required>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-bold mb-1">প্রতি পাতার দাম (৳) *</label>
+                                <input type="number" step="0.01" id="m-price" class="form-control" value="3.00" required oninput="updateMedBoxTotal()">
                             </div>
-                            <div class="col-md-4">
+                            <div class="col-md-3">
+                                <label class="form-label small fw-bold mb-1">প্রতি পিসের দাম (৳)</label>
+                                <input type="number" step="0.01" id="m-price-per-piece" class="form-control" placeholder="0.25">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-bold mb-1">এক বক্সে কয় পাতা</label>
+                                <input type="number" id="m-strips-per-box" class="form-control" placeholder="10" min="1" oninput="updateMedBoxTotal()">
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-bold mb-1">এক বক্সের মোট দাম (৳, অটো)</label>
+                                <input type="text" id="m-box-total" class="form-control" value="—" readonly>
+                            </div>
+                            <div class="col-md-6">
                                 <label class="form-label small fw-bold mb-1">প্রাথমিক স্টক *</label>
                                 <input type="number" id="m-stock" class="form-control" value="200" required>
                             </div>
-                            <div class="col-md-4">
+                            <div class="col-md-6">
                                 <label class="form-label small fw-bold mb-1">মেয়াদ উত্তীর্ণের তারিখ *</label>
                                 <input type="date" id="m-expiry" class="form-control" value="2028-12-31" required>
                             </div>
@@ -2871,6 +2883,35 @@ window.__ERP_STATE__ = <?= json_encode($erp_state, JSON_UNESCAPED_UNICODE | JSON
     </div>
 </div>
 
+<!-- সব ডাটা রিসেট (All Reset) মোডাল — native confirm()/prompt() এর বদলে (v5.2) -->
+<div class="login-modal-backdrop" id="all-reset-modal" onclick="if(event.target===this) cancelAllReset()">
+    <div class="login-modal-card">
+        <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-3">
+            <h5 class="fw-bold mb-0">🗑️ সব ডাটা রিসেট</h5>
+            <button type="button" class="close-circle-btn" onclick="cancelAllReset()" aria-label="Close" title="কেটে দিন">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
+        </div>
+
+        <div id="all-reset-error"></div>
+
+        <div class="alert alert-warning py-2 small">⚠️ সব ডাটা রিসেট হবে — রোগী, ডিসচার্জ বিল, ডাক্তার হিসাব, ল্যাব রিপোর্ট, ওষুধ স্টক, ফার্মেসি বিক্রি, খরচ ও বেতনসহ সবকিছু মুছে যাবে।</div>
+        <p class="small text-muted mb-3">পাসওয়ার্ড, ক্লিনিকের নাম, ল্যাব টেস্টের তালিকা ও কেবিনের তালিকা ঠিক থাকবে।</p>
+
+        <form onsubmit="confirmAllReset(event)">
+            <div class="mb-3">
+                <label class="form-label small fw-bold">অ্যাডমিন পাসওয়ার্ড দিন *</label>
+                <input type="password" id="all-reset-pin" class="form-control form-control-lg fw-bold text-center" placeholder="••••" required>
+            </div>
+
+            <div class="d-flex gap-2">
+                <button type="button" class="btn btn-secondary flex-fill py-2" onclick="cancelAllReset()">বাতিল</button>
+                <button type="submit" class="btn btn-danger flex-fill py-2">হ্যাঁ, সব মুছে ফেলুন</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <!-- মোবাইল বটম বার -->
 <div class="mobile-nav">
     <a onclick="showTab('dashboard', 'nav-dashboard')" id="mnav-dashboard" class="active">📊<br>হোম</a>
@@ -3560,12 +3601,38 @@ async function erpVerifyAndRepairEmpty(keys, fetchImpl, gen) {
     return bad;
 }
 
-async function clearAllData() {
-    if (!confirm('⚠️ সব ডাটা রিসেট হবে — রোগী, ডিসচার্জ বিল, ডাক্তার হিসাব, ল্যাব রিপোর্ট, ওষুধ স্টক, ফার্মেসি বিক্রি, খরচ ও বেতনসহ সবকিছু মুছে যাবে।\n\nপাসওয়ার্ড, ক্লিনিকের নাম, ল্যাব টেস্টের তালিকা ও কেবিনের তালিকা ঠিক থাকবে।\n\nচালিয়ে যাবেন?')) return;
-    var pin = prompt('সব ডাটা রিসেট করতে অ্যাডমিন পাসওয়ার্ড দিন:');
-    if (pin === null || pin === '') return;
+// ---- সব ডাটা রিসেট (All Reset) — পাতার ভেতরের মোডাল (v5.2) ----
+// আগের native confirm()/prompt() অটোমেটেড ব্রাউজারে নিজে থেকে বন্ধ হয়ে যেত,
+// তাই এখন পাতার ভেতরেই মোডাল দিয়ে নিশ্চিত করা হয়। রিসেটের বাকি ধাপ অপরিবর্তিত।
+function openAllResetModal() {
+    var modal = document.getElementById('all-reset-modal');
+    var errDiv = document.getElementById('all-reset-error');
+    var pinInput = document.getElementById('all-reset-pin');
+    if (errDiv) errDiv.innerHTML = '';
+    if (pinInput) pinInput.value = '';
+    if (modal) modal.style.display = 'flex';
+    setTimeout(function () { if (pinInput) pinInput.focus(); }, 100);
+}
+function cancelAllReset() {
+    var modal = document.getElementById('all-reset-modal');
+    var errDiv = document.getElementById('all-reset-error');
+    var pinInput = document.getElementById('all-reset-pin');
+    if (modal) modal.style.display = 'none';
+    if (errDiv) errDiv.innerHTML = '';
+    if (pinInput) pinInput.value = '';
+}
+function clearAllData() { openAllResetModal(); }
+var __allResetRunning = false;
+async function confirmAllReset(e) {
+    if (e) e.preventDefault();
+    if (__allResetRunning) return;
+    var pinInput = document.getElementById('all-reset-pin');
+    var pin = pinInput ? pinInput.value : '';
+    if (!pin) return;
+    __allResetRunning = true;
     var al = document.getElementById('password-save-alert');
-    function showMsg(html) { if (al) al.innerHTML = html; }
+    var errDiv = document.getElementById('all-reset-error');
+    function showMsg(html) { if (al) al.innerHTML = html; if (errDiv) errDiv.innerHTML = html; }
     try {
         // ০. বাকি থাকা বাসি সেভ বাতিল করা — রিসেটের পর পুরনো ডেটা আর সার্ভারে না যায়
         if (window.__erpCancelPending) window.__erpCancelPending();
@@ -3574,7 +3641,7 @@ async function clearAllData() {
             var lr = await fetch('api.php?action=load', { cache: 'no-store' });
             var lj = await lr.json();
             if (lj && lj.status === 'success' && lj.state && typeof lj.state.erp_reset_gen === 'string') window.__erpGen = lj.state.erp_reset_gen;
-        } catch (e) {}
+        } catch (e0) {}
         // ১. সার্ভারে বর্তমান অ্যাডমিন PIN (hash) পৌঁছে দেওয়া — reset যাচাইয়ের জন্য লাগবে
         var pwBody = { erp_v16_role_passwords: JSON.stringify(rolePasswords) };
         if (window.__erpGen) pwBody.erp_reset_gen = window.__erpGen;
@@ -3585,13 +3652,15 @@ async function clearAllData() {
         var r2 = await fetch('api.php?action=reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ pin: pin }) });
         var j2 = await r2.json();
         if (!j2 || j2.status !== 'success') {
-            showMsg('<div class="alert alert-danger py-2 small">✕ অ্যাডমিন পাসওয়ার্ড সঠিক নয় — কোনো ডাটা মোছা হয়নি।</div>');
+            showMsg('<div class="alert alert-danger py-2 small">✕ অ্যাডমিন পাসওয়ার্ড সঠিক নয় — কোনো ডাটা মোছা হয়নি। আবার চেষ্টা করুন।</div>');
+            if (pinInput) { pinInput.value = ''; pinInput.focus(); }
+            __allResetRunning = false;
             return;
         }
         if (j2.gen) window.__erpGen = j2.gen;
         // ২ক. অন্য ট্যাব/ডিভাইসকে জানানো — ওই ট্যাবগুলো নিজের পুরনো ডেটা মুছে রিলোড হবে
         var resetAt = String(Date.now());
-        try { localStorage.setItem('erp_reset_at', resetAt); } catch (e) {}
+        try { localStorage.setItem('erp_reset_at', resetAt); } catch (e1) {}
         // ৩. লোকাল ডাটা খালি করা — key মুছলে ডেমো ডাটা আবার ফিরে আসে, তাই খালি [] বসানো হচ্ছে
         patients = []; dischargedHistory = []; doctorPayouts = [];
         labReports = []; medicines = []; pharmacySales = []; rxSerialMedicines = [];
@@ -3612,12 +3681,14 @@ async function clearAllData() {
         if (bad.length) {
             var names = bad.map(function (k) { return ERP_RESET_LABELS[k] || k; }).join(', ');
             showMsg('<div class="alert alert-danger py-2 small">✕ এই ডাটাগুলো মোছা যায়নি: <strong>' + names + '</strong> — ইন্টারনেট চেক করে আবার চেষ্টা করুন। কোনো রিলোড হয়নি, আপনার ডাটা যেমন আছে তেমনই আছে।</div>');
+            __allResetRunning = false;
             return;
         }
         showMsg('<div class="alert alert-success py-2 small">✓ সব ডাটা রিসেট হয়েছে — সব তালিকা খালি যাচাই করা হয়েছে।</div>');
         setTimeout(function () { location.reload(); }, 700);
-    } catch (e) {
+    } catch (e2) {
         showMsg('<div class="alert alert-danger py-2 small">✕ সার্ভারের সাথে যোগাযোগ হয়নি — ইন্টারনেট চেক করে আবার চেষ্টা করুন। কোনো ডাটা মোছা হয়নি।</div>');
+        __allResetRunning = false;
     }
 }
 function clearDemoData() { return clearAllData(); }
@@ -3771,6 +3842,35 @@ let medicines = JSON.parse(localStorage.getItem('erp_v15_medicines')) || [
     { id: 5, barcode: '89411005', name: 'Azithrocin 500mg', generic: 'Azithromycin', company: 'Square Pharma', price: 35.00, stock: 50, expiry: '2027-08-10' },
     { id: 6, barcode: '89411006', name: 'Maxpro 20mg', generic: 'Esomeprazole', company: 'Renata Limited', price: 7.00, stock: 220, expiry: '2028-10-15' }
 ];
+
+// ---- ওষুধের দামের ঘর (v5.2): পুরনো রেকর্ডে এই ঘরগুলো না থাকলেও চলবে ----
+function normalizeMedicine(m) {
+    if (!m || typeof m !== 'object') return m;
+    m.price = Number(m.price) || 0;
+    m.stripsPerBox = Number(m.stripsPerBox) || 0;
+    m.pricePerPiece = Number(m.pricePerPiece) || 0;
+    if (m.barcode == null) m.barcode = '';
+    m.boxTotal = (m.stripsPerBox > 0 && m.price > 0) ? +(m.stripsPerBox * m.price).toFixed(2) : (Number(m.boxTotal) || 0);
+    return m;
+}
+medicines.forEach(normalizeMedicine);
+function medBoxTotal(m) {
+    return normalizeMedicine(m).boxTotal;
+}
+function medPriceBreakdown(m) {
+    var mm = normalizeMedicine(m);
+    var parts = [];
+    if (mm.pricePerPiece > 0) parts.push('১ পিস ৳' + mm.pricePerPiece.toFixed(2));
+    if (mm.boxTotal > 0 && mm.stripsPerBox > 0) parts.push('১ বক্স (' + mm.stripsPerBox + ' পাতা) ৳' + mm.boxTotal.toFixed(2));
+    return parts.join(' • ');
+}
+function updateMedBoxTotal() {
+    var el = document.getElementById('m-box-total');
+    if (!el) return;
+    var strips = Number(document.getElementById('m-strips-per-box').value) || 0;
+    var perStrip = Number(document.getElementById('m-price').value) || 0;
+    el.value = (strips > 0 && perStrip > 0) ? '৳' + (strips * perStrip).toFixed(2) : '—';
+}
 
 let posCart = [
     { id: 1, barcode: '89411001', name: 'Napa Extra 500mg', price: 2.50, qty: 10 },
@@ -4701,10 +4801,11 @@ function renderMedicineStockTable(overrideQuery) {
     if (!body) return;
     body.innerHTML = sortedMeds.map(m => {
         const isMatch = medFilter && (`${m.name} ${m.generic} ${m.barcode}`).toLowerCase().includes(medFilter);
+        const bd = medPriceBreakdown(m);
         return `
         <tr class="${isMatch ? 'table-warning fw-bold' : ''}">
             <td><strong>${m.name}</strong><br><small class="text-muted">${m.generic}</small></td>
-            <td class="fw-bold">${m.price} ৳</td>
+            <td><span class="fw-bold">${(Number(m.price) || 0).toFixed(2)} ৳</span> <small class="text-muted">/পাতা</small>${bd ? `<br><small class="text-muted">${bd}</small>` : ''}</td>
             <td>${m.stock < 10 ? `<span class="soft-badge soft-red">${m.stock}</span>` : `<span class="soft-badge soft-green">${m.stock}</span>`}</td>
             <td class="text-end"><button class="btn btn-sm btn-outline-secondary py-0" onclick="quickAddMedById(${m.id})">+</button></td>
         </tr>
@@ -4730,7 +4831,7 @@ function addSearchedMedToCart() {
             stock: 500,
             expiry: '2028-12-31'
         };
-        medicines.push(med);
+        medicines.push(normalizeMedicine(med));
     }
 
     const existing = posCart.find(c => c.name.toLowerCase() === med.name.toLowerCase());
@@ -5838,19 +5939,26 @@ function generatePrescription(e) {
 
 function addMedicine(e) {
     e.preventDefault();
-    medicines.push({
+    const stripsPerBox = Number(document.getElementById('m-strips-per-box').value) || 0;
+    const pricePerPiece = Number(document.getElementById('m-price-per-piece').value) || 0;
+    const pricePerStrip = Number(document.getElementById('m-price').value) || 0;
+    medicines.push(normalizeMedicine({
         id: Date.now(),
         barcode: document.getElementById('m-barcode').value.trim(),
         name: document.getElementById('m-name').value,
         generic: document.getElementById('m-generic').value,
         company: document.getElementById('m-company').value,
-        price: Number(document.getElementById('m-price').value),
+        price: pricePerStrip,
+        stripsPerBox: stripsPerBox,
+        pricePerPiece: pricePerPiece,
+        boxTotal: (stripsPerBox > 0 && pricePerStrip > 0) ? +(stripsPerBox * pricePerStrip).toFixed(2) : 0,
         stock: Number(document.getElementById('m-stock').value),
         expiry: document.getElementById('m-expiry').value
-    });
+    }));
     saveState();
     document.getElementById('inv-alert').innerHTML = `<div class="alert alert-success py-2 small">✓ নতুন ওষুধ স্টকে যুক্ত হয়েছে।</div>`;
     e.target.reset();
+    updateMedBoxTotal();
 }
 
 // ---- সার্ভার থেকে নতুন ডেটা টানা (অন্য ডিভাইসে করা পরিবর্তন এই ডিভাইসে আসবে) ----
